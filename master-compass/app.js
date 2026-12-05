@@ -634,8 +634,95 @@
     };
   }
 
+  /**
+   * Dated steps for the chosen programmes whose window is still open: request the VPD, the portal
+   * opening, the deadline. One VPD step per university (the earliest safe date); programmes of one
+   * university that open or close on the same day share a step. Sorted by date.
+   */
+  function planSteps(items) {
+    const ORDER = { vpd: 0, opens: 1, deadline: 2 };
+    const steps = new Map();
+    const put = (kind, date, p, approx) => {
+      const key = [kind, p.university, kind === "vpd" ? "" : date].join("|");
+      const s = steps.get(key);
+      if (!s) { steps.set(key, { kind, date, university: p.university, programs: [p], approx: !!approx }); return; }
+      s.programs.push(p);
+      if (date < s.date) s.date = date;
+    };
+    items.forEach(({ p }) => {
+      const a = appFor(p);
+      if (daysUntil(a.deadline) < 0) return;
+      if (a.vpd) put("vpd", addDays(a.deadline, -7 * (a.vpdWeeks || 8)), p);
+      if (a.opens && daysUntil(a.opens) > 0) put("opens", a.opens, p, a.opensApprox);
+      put("deadline", a.deadline, p);
+    });
+    return [...steps.values()].sort((a, b) => a.date.localeCompare(b.date) || ORDER[a.kind] - ORDER[b.kind] || a.university.localeCompare(b.university));
+  }
+  const stepTitle = (s) =>
+    s.kind === "vpd" ? T`Request the uni-assist VPD for ${s.university}` :
+    s.kind === "opens" ? T`Application opens at ${s.university}` + (s.approx ? " " + T`(approx.)` : "") :
+    T`Application deadline at ${s.university}`;
+
+  /* ---------- calendar file (.ics, RFC 5545) ---------- */
+  const icsText = (s) => String(s).replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/[,;]/g, "\\$&");
+  const icsDate = (s) => s.replace(/-/g, "");
+  /** Lines may be at most 75 octets; longer ones continue on the next line after a space. Never splits a character. */
+  function icsFold(line) {
+    const enc = new TextEncoder();
+    const out = [];
+    let cur = "", len = 0;
+    for (const ch of line) {
+      const n = enc.encode(ch).length;
+      if (len + n > (out.length ? 74 : 75)) { out.push(cur); cur = ""; len = 0; }
+      cur += ch; len += n;
+    }
+    out.push(cur);
+    return out.join("\r\n ");
+  }
+  /** The plan steps as all-day calendar events with reminders. A VPD date that has passed moves to today. */
+  function planIcs(items) {
+    const now = new Date();
+    const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+    const todayStr = addDays(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, 0);
+    const ALARMS = { vpd: ["-P3D"], opens: ["-P1D"], deadline: ["-P7D", "-P1D"] };
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Master Compass//Application plan//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${icsText(T`Master's applications`)}`];
+    planSteps(items).forEach((s) => {
+      const date = s.date < todayStr ? todayStr : s.date;
+      const title = stepTitle(s);
+      const url = (s.programs[0].sources[0] || {}).url || "";
+      const desc = [
+        s.programs.map((p) => p.name).join("\n"),
+        s.kind === "vpd" ? T`uni-assist needs several weeks for a VPD. Request it by this date so it arrives before the deadline.` : "",
+        s.approx ? T`The opening date is an estimate.` : "",
+        T`Dates can change. Check the official page before you rely on this.`,
+        url,
+      ].filter(Boolean).join("\n\n");
+      lines.push("BEGIN:VEVENT",
+        `UID:${s.kind}-${s.programs.map((p) => p.id).join("+")}@master-compass`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${icsDate(date)}`,
+        `DTEND;VALUE=DATE:${icsDate(addDays(date, 1))}`,
+        `SUMMARY:${icsText(title)}`,
+        `DESCRIPTION:${icsText(desc)}`,
+        "TRANSP:TRANSPARENT");
+      if (url) lines.push(`URL:${url}`);
+      ALARMS[s.kind].forEach((t) => lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsText(title)}`, `TRIGGER:${t}`, "END:VALARM"));
+      lines.push("END:VEVENT");
+    });
+    lines.push("END:VCALENDAR");
+    return lines.map(icsFold).join("\r\n") + "\r\n";
+  }
+  function downloadIcs(items) {
+    const url = URL.createObjectURL(new Blob([planIcs(items)], { type: "text/calendar;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "master-compass-plan.ics";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function planHtml(items) {
     const pl = applicationPlan(items);
+    const steps = planSteps(items);
     const total = pl.uaFee + pl.schoolFee;
     const feeParts = [pl.uaFee ? `uni-assist ${fmtEuro(pl.uaFee)}` : "", pl.schoolFee ? T`school fees ${fmtEuro(pl.schoolFee)}` : ""].filter(Boolean);
     const when = (d) => { const n = daysUntil(d.date); return n < 0 ? T`date has passed` : n === 0 ? T`today` : T`in ${days(n)}`; };
@@ -650,6 +737,10 @@
   </div>
   <ul class="plan-routes">${pl.routes.map(([n, text]) => `<li><strong>${n} ×</strong> ${esc(text)}</li>`).join("")}</ul>
   ${pl.warnings.length ? `<ul class="plan-warn">${pl.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+  ${steps.length ? `<h4 class="plan-h">${T`Your steps, in order`}</h4>
+  <ol class="plan-steps">${steps.map((s) => `<li class="${daysUntil(s.date) < 0 ? "late" : ""}"><time datetime="${s.date}">${fmtDate(s.date)}</time><div><strong>${esc(stepTitle(s))}</strong><small>${esc(when(s))} · ${esc(s.programs.map((p) => p.name).join(", "))}</small></div></li>`).join("")}</ol>
+  <button type="button" class="plan-ics" data-action="ics">${T`Add to calendar (.ics)`}</button>
+  <small class="plan-ics-note">${T`Downloads a calendar file with these dates and reminders. Open it to add them to your phone or computer calendar.`}</small>` : ""}
   <p class="plan-note">${pl.uaChoices ? T`uni-assist charges ${fmtEuro(UA_FIRST)} for the first choice in a semester and ${fmtEuro(UA_NEXT)} for each further one; one VPD per university is assumed.` + " " : ""}${pl.waivable ? T`Some school fees can be waived (see the card).` + " " : ""}${T`Tuition, the semester contribution, test and translation costs are not included. You create the accounts, pay and submit yourself.`}</p>
 </section>`;
   }
@@ -980,6 +1071,10 @@
 
     $("#list").addEventListener("click", (e) => {
       if (e.target.closest('[data-action="clear-filters"]')) { clearFilters(); return; }
+      if (e.target.closest('[data-action="ics"]')) {
+        downloadIcs(PROGRAMS.filter((p) => state.saved.includes(p.id)).map((p) => ({ p })));
+        return;
+      }
       const b = e.target.closest(".save-btn, .skip-btn");
       if (!b) return;
       const id = b.dataset.id;

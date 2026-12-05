@@ -268,6 +268,18 @@ label.ects-row.sub { padding-left: 14px; color: var(--ink-2); font-size: 13px; }
 .plan-routes strong { color: var(--ink); }
 .plan-warn { color: var(--miss); }
 .plan-note { margin: 12px 0 0; font-size: 12px; color: var(--ink-2); }
+.plan-h { margin: 16px 0 6px; font-size: 13px; font-weight: 600; }
+.plan-steps { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.plan-steps li { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.plan-steps time { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.plan-steps strong { display: block; font-weight: 500; }
+.plan-steps small { display: block; font-size: 12px; color: var(--ink-2); }
+.plan-steps .late time, .plan-steps .late small { color: var(--miss); }
+.plan-ics {
+  font: inherit; font-size: 13px; font-weight: 500; color: var(--accent); background: var(--accent-soft);
+  border: 1px solid var(--accent); border-radius: 999px; padding: 8px 14px; margin-top: 12px; min-height: 40px; cursor: pointer;
+}
+.plan-ics-note { display: block; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
 .save-btn, .skip-btn {
   font: inherit;
   font-size: 12.5px;
