@@ -56,6 +56,21 @@ Use straight quotes in JS strings and escape apostrophes properly.
 | `lastChecked` | "YYYY-MM-DD" | Date verified |
 | `caveats` | string[] | Optional. Facts that could not be verified or that conflict between official pages. Shown to users as "Check before applying" |
 
+### Application facts for "My applications" (`_application-rules.js`)
+
+The summary on the "My applications" tab (fees to apply, limits per university) needs three optional
+fields. They are set in one place, `data/_application-rules.js`, which loads after all university files
+and patches programmes by id or id prefix (`"hwr-"` = every HWR programme). Add a new university there
+when one of these applies.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `application.uniAssist` | `"apply"` \| `"free"` \| `"unclear"` | Only when `vpd` is `false`. `"apply"` = the whole application goes through uni-assist and its handling fee is due. `"free"` = uni-assist portal, but the university states applicants pay nothing. `"unclear"` = the pages do not say. Leave out if the university uses only its own portal. With `vpd: true` uni-assist is already implied |
+| `application.limit` | `{ group, max, label }` | The applicant may apply to at most `max` programmes of this `group` per round (e.g. Cologne WiSo: 3). Programmes sharing a `group` must have the same `max` and `label` |
+| `fees.application` | `{ amount, nonEUOnly?, note? }` | Fee in EUR the school itself charges per application. `nonEUOnly: true` if EU/EEA citizens do not pay it. `note` e.g. how it can be waived |
+
+The uni-assist handling fee itself (first choice / each further choice per semester) is a constant in `app.js`.
+
 ### `bachelorFields`
 
 `{ standard: [...], relatedAllowed: bool, note }`, where `standard` lists the applicant fields that are a normal route in: `business`, `economics`, `finance`, `quantitative` (math, statistics, engineering, CS, natural sciences), `social` (other social sciences), `other`.

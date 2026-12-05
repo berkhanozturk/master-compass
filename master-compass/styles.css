@@ -251,7 +251,19 @@ label.ects-row.sub { padding-left: 14px; color: var(--ink-2); font-size: 13px; }
   .list-head select { order: 2; align-self: flex-end; margin: 10px 0; }
 }
 
-.save-btn {
+.decide { display: flex; gap: 6px; justify-content: flex-end; }
+.skip-btn[aria-pressed="true"] { color: var(--ink); border-color: var(--line-strong); background: var(--panel); }
+.plan { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 14px 16px; }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px 20px; }
+.plan-cell span { display: block; font-size: 12px; color: var(--ink-2); }
+.plan-cell strong { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+.plan-cell small { display: block; font-size: 12px; color: var(--ink-2); }
+.plan-routes, .plan-warn { margin: 12px 0 0; padding-left: 18px; font-size: 13px; }
+.plan-routes { color: var(--ink-2); }
+.plan-routes strong { color: var(--ink); }
+.plan-warn { color: var(--miss); }
+.plan-note { margin: 12px 0 0; font-size: 12px; color: var(--ink-2); }
+.save-btn, .skip-btn {
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
