@@ -38,6 +38,12 @@ powershell -ExecutionPolicy Bypass -File .\serve.ps1
 
 Then open http://localhost:5173.
 
+## Plan and calendar
+
+"My applications" shows the chosen programmes as dated steps: when to request the uni-assist VPD, when
+each portal opens and each deadline. "Add to calendar (.ics)" downloads those steps as all-day events with
+reminders; the file is built in the browser and nothing is sent anywhere.
+
 ## Languages
 
 The interface is in English and Turkish. The language follows the browser, the EN/TR switch in the header, or
