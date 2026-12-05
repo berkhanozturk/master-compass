@@ -399,6 +399,9 @@ details.more[open] > summary::after { content: " ↑"; }
 .g-body { margin: 4px 0 0 28px; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
 .g-docs { margin: 4px 0 0; padding-left: 18px; }
 .g-actions { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 4px 0 14px; }
+.auto-steps { margin: 0 0 16px; padding-left: 22px; font-size: 14px; max-width: 65ch; }
+.auto-steps li { margin: 0 0 10px; overflow-wrap: anywhere; }
+.auto-steps .plan-ics { margin-top: 6px; }
 .live-setup p { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; }
 .live-setup label { margin-bottom: 10px; }
 .live-setup .plan-ics { margin: 0 0 12px; }

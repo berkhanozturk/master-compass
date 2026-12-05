@@ -259,6 +259,19 @@ try {
       else if (slots(dict[k]) !== slots(k)) warn(`i18n/${f}`, `the translation of "${k}" drops a placeholder`);
     }
   }
+
+  // The extension's panel has its own small dictionary (extension/panel-tr.js): same rule.
+  const extKeys = new Set();
+  templateKeys(fs.readFileSync(path.join(SITE, "extension", "panel.js"), "utf8"), extKeys);
+  const extBox = vm.createContext({});
+  extBox.window = extBox;
+  vm.runInContext(fs.readFileSync(path.join(SITE, "extension", "panel-tr.js"), "utf8"), extBox, { filename: "panel-tr.js" });
+  const extDict = extBox.MC_EXT_TR || {};
+  for (const k of extKeys) {
+    if (!isStr(extDict[k])) err("extension/panel-tr.js", `no translation for "${k}"`);
+    else if ((k.match(/\{\d+\}/g) || []).sort().join("") !== (extDict[k].match(/\{\d+\}/g) || []).sort().join("")) err("extension/panel-tr.js", `the translation of "${k}" has other placeholders than the English text`);
+  }
+  for (const k of Object.keys(extDict)) if (!extKeys.has(k)) warn("extension/panel-tr.js", `"${k}" is not used by panel.js`);
 } catch (e) {
   err("i18n", `the translation check failed: ${e.message}`);
 }

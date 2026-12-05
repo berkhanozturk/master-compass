@@ -1,5 +1,6 @@
 /* The application page (apply.html): the applicant's details, a fixed step-by-step guide for each
- * chosen programme, and a live helper that looks at a screenshot of the portal and says what goes where.
+ * chosen programme, a live helper that looks at a screenshot of the portal and says what goes where, and
+ * the way to the browser extension (extension/) that fills portal fields in.
  *
  * Nothing here submits, pays or logs in. The applicant does that. Personal details stay in this browser;
  * the live helper sends the screenshot and the NAMES of the saved fields to the model, never the values.
@@ -116,7 +117,7 @@
   }
 
   // ---------- views ----------
-  const VIEWS = [["details", T`My details`], ["guide", T`Step by step`], ["live", T`Live helper`]];
+  const VIEWS = [["details", T`My details`], ["guide", T`Step by step`], ["live", T`Live helper`], ["auto", T`Auto-fill`]];
   let view = (location.hash || "").slice(1);
   if (!VIEWS.some(([k]) => k === view)) view = Object.keys(person).length ? "guide" : "details";
 
@@ -206,7 +207,7 @@ ${list.map((p) => {
          <button type="button" class="link-btn" data-action="unshare">${T`Stop sharing`}</button>`
       : `<button type="button" class="plan-ics" data-action="share">${T`Share the portal tab (computer)`}</button>`) : ""}
 </div>
-<p class="live-hint">${T`You can also paste a screenshot here with Ctrl+V.`}</p>
+<p class="live-hint">${T`You can also paste a screenshot here with Ctrl+V.`} <a href="practice.html" target="_blank" rel="noopener">${T`Open the practice portal`}</a></p>
 <label class="live-q">${T`Your question about this screen (optional)`}<input type="text" id="live-q" /></label>
 <div id="live-out" aria-live="polite">${liveOut()}</div>
 ${copySheet(false)}`;
@@ -338,11 +339,43 @@ ${copySheet(false)}`;
     live.stream = null; clearInterval(timer); lastSent = lastSeen = null;
   }
 
+  // ---------- auto-fill: the browser extension in extension/ ----------
+  const EXT_FILES = ["manifest.json", "background.js", "core.js", "panel.html", "panel.css", "panel.js", "panel-tr.js"];
+  function autoView() {
+    return `
+<p class="apply-lead">${T`A small browser extension fills the fields of a portal page with your details. You see the list first, then you press Fill. It never presses a button, ticks a box, types a password or uploads a file: checking and submitting stay with you.`}</p>
+<p class="live-hint">${T`It works in Chrome or Edge on a computer, not on a phone.`}</p>
+<ol class="auto-steps">
+  <li>${T`Download the extension and unpack the .zip into a folder.`}<br/><button type="button" class="plan-ics" data-action="ext-zip">${T`Download the extension (.zip)`}</button><span id="ext-err" class="live-err"></span></li>
+  <li>${T`Open chrome://extensions (in Edge: edge://extensions), switch on "Developer mode", choose "Load unpacked" and pick the unpacked folder.`}</li>
+  <li>${T`Come back to this page, click the extension's icon (behind the puzzle piece in the toolbar) and press "Import my details".`}</li>
+  <li>${T`Open the portal, click the icon again and press "Look at this page". Check the list, then press Fill.`}</li>
+</ol>
+<p class="apply-lead">${T`What leaves your computer: with a model key, the labels of the form fields and the names of your saved details go to Google. The values never do. Without a key the extension uses simple rules only and nothing is sent.`}</p>
+<p class="apply-lead">${T`Try everything on the practice portal first: a made-up application form in German, three pages long. Nothing you type there is sent.`} <a href="practice.html" target="_blank" rel="noopener">${T`Open the practice portal`}</a></p>
+${copySheet(false)}`;
+  }
+  async function downloadExtension() {
+    const files = [];
+    for (const name of EXT_FILES) {
+      const r = await fetch("extension/" + name, { cache: "no-store" });
+      if (!r.ok) throw new Error(name);
+      files.push({ name: "master-compass-helper/" + name, data: new Uint8Array(await r.arrayBuffer()) });
+    }
+    const url = URL.createObjectURL(new Blob([window.MC_ZIP.build(files)], { type: "application/zip" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "master-compass-helper.zip";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   // ---------- render and events ----------
   function render() {
     document.documentElement.lang = LANG;
+    // The extension reads the list of details from here when it imports them.
+    document.documentElement.dataset.mcFields = JSON.stringify(FIELDS.map(([key, label, type]) => ({ key, label, en: enLabel(key), date: type === "date" })));
     document.title = T`Apply step by step · Master Compass`;
-    $("#app").innerHTML = shell(view === "details" ? detailsView() : view === "guide" ? guideView() : liveView());
+    $("#app").innerHTML = shell(view === "details" ? detailsView() : view === "guide" ? guideView() : view === "auto" ? autoView() : liveView());
   }
 
   window.addEventListener("hashchange", () => {
@@ -430,6 +463,9 @@ ${copySheet(false)}`;
         timer = setInterval(watch, 1500);
       } catch (err) { live.stream = null; }
       render();
+    } else if (action === "ext-zip") {
+      try { await downloadExtension(); $("#ext-err").textContent = ""; }
+      catch (err) { $("#ext-err").textContent = " " + T`The extension could not be downloaded: ${err.message}`; }
     } else if (action === "grab") { grab(); }
     else if (action === "unshare") { stopShare(); render(); }
   });

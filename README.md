@@ -72,6 +72,25 @@ Three parts, all rendered by `apply.js`:
 
 Nothing here logs in, submits or pays. The applicant does that.
 
+## Auto-fill (`extension/`)
+
+A browser extension (Chrome or Edge on a computer, Manifest V3, no build step) that writes the saved details
+into the fields of a portal page. `apply.html` has an "Auto-fill" tab that hands the folder over as a .zip
+(`zip.js` writes it in the browser); it is loaded with "Load unpacked".
+
+- `core.js` runs in the page: it lists the form fields (label, kind, options, filled or empty) and writes
+  values. Dates follow the field (`TT.MM.JJJJ`, `MM/JJJJ`, a date input, or day/month/year split over three
+  fields); choices are matched by text ("Türkiye" finds "Türkei", "Male" finds "männlich").
+- `panel.js` is the side panel: it imports the details from the `apply.html` tab, decides which detail
+  belongs in which field (simple rules for names, birth, passport and address; a Gemini model for the rest
+  if a key is set), shows the list, and fills on request.
+- The model gets the field labels and the names of the saved details, never the values, and no screenshot.
+- It never presses a button, ticks a box, types into a password field or uploads a file. Access is
+  `activeTab`: only the tab on which the icon was clicked.
+
+`practice.html` is a made-up three-page application form in German for trying the guide, the live helper
+and the extension without touching a real portal. Nothing typed there is sent.
+
 ## Languages
 
 The interface is in English and Turkish. The language follows the browser, the EN/TR switch in the header, or
