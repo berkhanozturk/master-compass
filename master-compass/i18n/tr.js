@@ -391,4 +391,11 @@ window.MC_I18N.tr = {
   "uni-assist needs several weeks for a VPD. Request it by this date so it arrives before the deadline.": "uni-assist VPD'yi birkaç haftada hazırlar. Son başvuru gününe yetişmesi için en geç bu tarihte talep et.",
   "The opening date is an estimate.": "Açılış tarihi tahminidir.",
   "Dates can change. Check the official page before you rely on this.": "Tarihler değişebilir. Güvenmeden önce resmi sayfaya bak.",
+  "Preparing": "Hazırlanıyor",
+  "Submitted": "Gönderildi",
+  "Admitted": "Kabul edildi",
+  "Waiting list": "Yedek listede",
+  "Rejected": "Reddedildi",
+  "Application status": "Başvuru durumu",
+  "Where you stand:": "Durumun:",
 };

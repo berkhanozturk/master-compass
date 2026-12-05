@@ -268,6 +268,12 @@ label.ects-row.sub { padding-left: 14px; color: var(--ink-2); font-size: 13px; }
 .plan-routes strong { color: var(--ink); }
 .plan-warn { color: var(--miss); }
 .plan-note { margin: 12px 0 0; font-size: 12px; color: var(--ink-2); }
+.plan-progress { margin: 12px 0 0; font-size: 13px; color: var(--ink-2); }
+.plan-progress strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.track { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
+.track select { width: auto; margin: 0; min-height: 40px; padding: 6px 8px; font-size: 13px; }
+.track.submitted select, .track.admitted select { border-color: var(--accent); color: var(--accent); }
+.track.rejected select { border-color: var(--miss); color: var(--miss); }
 .plan-h { margin: 16px 0 6px; font-size: 13px; font-weight: 600; }
 .plan-steps { list-style: none; margin: 0; padding: 0; font-size: 13px; }
 .plan-steps li { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }
