@@ -82,6 +82,7 @@ function checkWindow(where, w, isEu) {
 }
 
 const ids = new Set();
+const limits = new Map(); // application.limit group -> first definition seen
 for (const p of programs) {
   const id = isStr(p && p.id) ? p.id : "(programme without id)";
   if (!isStr(p && p.id)) { err(id, "id is missing"); continue; }
@@ -147,6 +148,17 @@ for (const p of programs) {
     if (!isStr(a.route)) err(id, "application.route is missing");
     checkWindow(id, a, false);
     if (a.eu != null) checkWindow(`${id} (EU window)`, a.eu, true);
+    if (a.uniAssist !== undefined && !["apply", "free", "unclear"].includes(a.uniAssist)) err(id, `application.uniAssist "${a.uniAssist}" must be apply, free or unclear`);
+    if (a.uniAssist !== undefined && a.vpd === true) err(id, "application.uniAssist must be left out when vpd is true (a VPD already means uni-assist)");
+    if (a.limit !== undefined) {
+      const l = a.limit;
+      if (!l || !isStr(l.group) || !isStr(l.label) || !Number.isInteger(l.max) || l.max < 1) err(id, "application.limit needs group, label and a whole number max of 1 or more");
+      else {
+        const seen = limits.get(l.group);
+        if (seen && (seen.max !== l.max || seen.label !== l.label)) err(id, `application.limit group "${l.group}" has two different max or label values`);
+        limits.set(l.group, l);
+      }
+    }
   }
 
   const fe = p.fees;
@@ -155,6 +167,12 @@ for (const p of programs) {
     if (!isNum(fe.tuitionNonEU) || fe.tuitionNonEU < 0) err(id, "fees.tuitionNonEU must be 0 or more");
     if (fe.tuitionAll !== undefined && (!isNum(fe.tuitionAll) || fe.tuitionAll < 0)) err(id, "fees.tuitionAll must be 0 or more");
     if (!isStr(fe.semester)) err(id, "fees.semester is missing");
+    if (fe.application !== undefined) {
+      const f = fe.application;
+      if (!f || !isNum(f.amount) || f.amount <= 0) err(id, "fees.application.amount must be more than 0");
+      else if (f.nonEUOnly !== undefined && typeof f.nonEUOnly !== "boolean") err(id, "fees.application.nonEUOnly must be true or false");
+      else if (f.note !== undefined && !isStr(f.note)) err(id, "fees.application.note must be a text");
+    }
   }
 
   if (!Array.isArray(p.sources) || !p.sources.length) err(id, "sources is empty (at least one official page)");

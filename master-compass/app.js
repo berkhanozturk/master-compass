@@ -66,8 +66,12 @@
     action: "You meet the subject requirements, but something is still missing, e.g. a language certificate or a credit count to confirm.",
     incomplete: "Fill in the missing parts of your profile to see whether you qualify.",
     no: "A hard requirement is not met yet. Each card shows what is missing.",
-    saved: "Programmes you saved, sorted by deadline. Filters don't apply here.",
+    saved: "Programmes you decided to apply to, sorted by deadline. Filters don't apply here.",
+    skipped: "Programmes you ruled out. They are hidden from the other tabs. Restore one to bring it back.",
   };
+  // uni-assist handling fees per semester (uni-assist.de "Pay & submit", checked 2026-12-05):
+  // the first chosen course costs UA_FIRST, each further one UA_NEXT. A VPD request costs the same.
+  const UA_FIRST = 75, UA_NEXT = 30;
 
   // ---------- storage (best effort) ----------
   function load() {
@@ -77,11 +81,13 @@
         const d = JSON.parse(raw);
         const filters = { ...DEFAULT_FILTERS, ...d.filters };
         if (!["deadline", "opens", "tuition", "name"].includes(filters.sort)) filters.sort = "deadline";
-        if (filters.status === "saved") filters.status = ""; // always open on a results tab
-        return { profile: { ...DEFAULT_PROFILE, ...d.profile }, filters, saved: Array.isArray(d.saved) ? d.saved : [] };
+        if (filters.status === "saved" || filters.status === "skipped") filters.status = ""; // always open on a results tab
+        const list = (v) => (Array.isArray(v) ? v : []);
+        // `saved` = programmes the user will apply to (the former shortlist); `skipped` = ruled out.
+        return { profile: { ...DEFAULT_PROFILE, ...d.profile }, filters, saved: list(d.saved), skipped: list(d.skipped).filter((id) => !list(d.saved).includes(id)) };
       }
     } catch (e) { /* ignore */ }
-    return { profile: { ...DEFAULT_PROFILE }, filters: { ...DEFAULT_FILTERS }, saved: [] };
+    return { profile: { ...DEFAULT_PROFILE }, filters: { ...DEFAULT_FILTERS }, saved: [], skipped: [] };
   }
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
@@ -556,8 +562,85 @@
     return res.filter((r) => r.n > 0).sort((a, b) => b.n - a.n).slice(0, 2);
   }
 
+  /** How uni-assist is involved: "vpd", "apply", "free", "unclear" or "" (own portal only). */
+  const uniAssistRoute = (p) => (p.application.vpd ? "vpd" : p.application.uniAssist || "");
+
+  /**
+   * What applying to the chosen programmes involves: fees due at application, the next dates,
+   * how the applications split by route, and warnings (limits per university, closed windows,
+   * requirements not met). `items` = [{ p, ev }].
+   */
+  function applicationPlan(items) {
+    const eu = state.profile.citizenship === "eu";
+    const route = { vpd: [], apply: [], free: [], unclear: [], "": [] };
+    items.forEach((it) => route[uniAssistRoute(it.p)].push(it.p));
+    // uni-assist counts chosen courses. A VPD is issued per university, so one request covers
+    // every programme there (our reading of the VPD page; uni-assist does not spell it out).
+    const vpdUnis = new Set(route.vpd.map((p) => p.university));
+    const uaChoices = vpdUnis.size + route.apply.length;
+    const uaFee = uaChoices ? UA_FIRST + UA_NEXT * (uaChoices - 1) : 0;
+    const schoolFees = items.map(({ p }) => p.fees.application).filter((f) => f && !(f.nonEUOnly && eu));
+    const schoolFee = schoolFees.reduce((s, f) => s + f.amount, 0);
+
+    const open = items.filter(({ p }) => daysUntil(appFor(p).deadline) >= 0);
+    const byDate = (a, b) => a.date.localeCompare(b.date);
+    const firstDeadline = open.map(({ p }) => ({ date: appFor(p).deadline, p })).sort(byDate)[0] || null;
+    const firstVpd = open.filter(({ p }) => p.application.vpd)
+      .map(({ p }) => ({ date: addDays(appFor(p).deadline, -7 * (p.application.vpdWeeks || 8)), p })).sort(byDate)[0] || null;
+
+    const warnings = [];
+    const groups = {};
+    items.forEach(({ p }) => {
+      const l = p.application.limit;
+      if (l) (groups[l.group] = groups[l.group] || { ...l, n: 0 }).n++;
+    });
+    Object.values(groups).filter((g) => g.n > g.max).forEach((g) =>
+      warnings.push(`${g.label}: you chose ${g.n} programmes, but only ${g.max} application${g.max === 1 ? " is" : "s are"} allowed per round.`));
+    const count = (n) => `${n} programme${n === 1 ? "" : "s"}`;
+    const notMet = items.filter(({ ev }) => ev.status === "no").length;
+    if (notMet) warnings.push(`${count(notMet)}: a hard requirement is not met yet. See the card${notMet === 1 ? "" : "s"} below.`);
+    const closed = items.length - open.length;
+    if (closed) warnings.push(`${count(closed)}: the application window has closed for this intake.`);
+    if (route.unclear.length) warnings.push(`${[...new Set(route.unclear.map((p) => p.university))].join(", ")}: the pages do not say clearly whether uni-assist is used. If it is, add €${UA_NEXT} per programme.`);
+    if (firstVpd && daysUntil(firstVpd.date) < 0) warnings.push(`The safe date to request a VPD for ${firstVpd.p.university} has passed. Request it now.`);
+
+    return {
+      n: items.length, unis: new Set(items.map(({ p }) => p.university)).size,
+      uaChoices, uaFee, schoolFee, waivable: schoolFees.some((f) => f.note),
+      firstDeadline, firstVpd, warnings,
+      routes: [
+        [route.vpd.length, `VPD from uni-assist first (${vpdUnis.size} universit${vpdUnis.size === 1 ? "y" : "ies"}), then the university's own portal`],
+        [route.apply.length, "application through uni-assist"],
+        [route.free.length, "uni-assist portal, no fee for you"],
+        [route[""].length + route.unclear.length, "the university's own portal"],
+      ].filter(([n]) => n),
+    };
+  }
+
+  function planHtml(items) {
+    const pl = applicationPlan(items);
+    const total = pl.uaFee + pl.schoolFee;
+    const feeParts = [pl.uaFee ? `uni-assist ${fmtEuro(pl.uaFee)}` : "", pl.schoolFee ? `school fees ${fmtEuro(pl.schoolFee)}` : ""].filter(Boolean);
+    const when = (d) => { const n = daysUntil(d.date); return n < 0 ? "date has passed" : n === 0 ? "today" : `in ${days(n)}`; };
+    const cell = (label, value, small) => `<div class="plan-cell"><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(small)}</small></div>`;
+    return `
+<section class="plan" aria-label="Your application plan">
+  <div class="plan-grid">
+    ${cell("Applications", String(pl.n), `at ${pl.unis} universit${pl.unis === 1 ? "y" : "ies"}`)}
+    ${cell("Fees to apply", total ? fmtEuro(total) : "None", feeParts.join(" + ") || "no application fees found")}
+    ${pl.firstVpd ? cell("Request VPD by", fmtDate(pl.firstVpd.date), `${when(pl.firstVpd)} · ${pl.firstVpd.p.university}`) : ""}
+    ${pl.firstDeadline ? cell("First deadline", fmtDate(pl.firstDeadline.date), `${when(pl.firstDeadline)} · ${pl.firstDeadline.p.university}`) : ""}
+  </div>
+  <ul class="plan-routes">${pl.routes.map(([n, text]) => `<li><strong>${n} ×</strong> ${esc(text)}</li>`).join("")}</ul>
+  ${pl.warnings.length ? `<ul class="plan-warn">${pl.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+  <p class="plan-note">${pl.uaChoices ? `uni-assist charges €${UA_FIRST} for the first choice in a semester and €${UA_NEXT} for each further one; one VPD per university is assumed. ` : ""}${pl.waivable ? "Some school fees can be waived (see the card). " : ""}Tuition, the semester contribution, test and translation costs are not included. You create the accounts, pay and submit yourself.</p>
+</section>`;
+  }
+
   function renderList() {
-    const all = filtered();
+    const skippedIds = new Set(state.skipped);
+    const everything = filtered();
+    const all = everything.filter(({ p }) => !skippedIds.has(p.id));
     const hints = unlockHints(all);
     $("#unlock").innerHTML = hints.length
       ? `<strong>Biggest next step:</strong> ` + hints.map((h) => `${esc(h.text)} would make <strong>${h.n}</strong> more programme${h.n === 1 ? "" : "s"} eligible`).join(". ") + "."
@@ -567,32 +650,42 @@
 
     // Shown tab: the user's choice if it has programmes, otherwise the first non-empty one.
     // The user's choice is kept, so it comes back when filters change again.
-    // The shortlist ignores filters: it always shows every saved programme.
-    const savedIds = new Set(state.saved);
-    const saved = PROGRAMS.filter((p) => savedIds.has(p.id)).map((p) => ({ p, ev: evaluate(p) }))
-      .sort((a, b) => appFor(a.p).deadline.localeCompare(appFor(b.p).deadline));
+    // "My applications" and "Skipped" ignore filters: they always show every decided programme.
+    const decided = (ids) => {
+      const set = new Set(ids);
+      return PROGRAMS.filter((p) => set.has(p.id)).map((p) => ({ p, ev: evaluate(p) }))
+        .sort((a, b) => appFor(a.p).deadline.localeCompare(appFor(b.p).deadline));
+    };
+    const saved = decided(state.saved), skipped = decided(state.skipped);
     counts.saved = saved.length;
+    counts.skipped = skipped.length;
 
     const chosen = state.filters.status;
     const sel = chosen && counts[chosen] ? chosen : STATUS_ORDER.find((k) => counts[k]) || null;
     renderList.shown = sel;
+    const own = sel === "saved" || sel === "skipped";
 
     const tab = (k, label) => `<button type="button" role="tab" id="tab-${k}" aria-controls="list" class="status-tab ${k}" data-status="${k}" aria-selected="${k === sel}" tabindex="${k === sel ? 0 : -1}" ${counts[k] ? "" : "disabled"}>${esc(label)}<span class="st-count">${counts[k]}</span></button>`;
     $("#status-tabs").innerHTML =
       STATUS_ORDER.filter((k) => k !== "incomplete" || counts.incomplete).map((k) => tab(k, STATUS[k].tab)).join("") +
-      `<span class="tab-sep" aria-hidden="true"></span>` + tab("saved", "★ Shortlist");
+      `<span class="tab-sep" aria-hidden="true"></span>` + tab("saved", "✓ My applications") +
+      (counts.skipped ? tab("skipped", "✕ Skipped") : "");
     $("#tab-hint").textContent = sel ? TAB_HINTS[sel] : "";
     if (sel) $("#list").setAttribute("aria-labelledby", "tab-" + sel);
-    // The shortlist is always sorted by deadline, so the sort menu would do nothing there.
-    $("#f-sort").hidden = sel === "saved";
+    // These two tabs are always sorted by deadline, so the sort menu would do nothing there.
+    $("#f-sort").hidden = own;
     updateTabScroll(true);
 
-    const items = sel === "saved" ? saved : all.filter(({ ev }) => ev.status === sel);
+    const items = sel === "saved" ? saved : sel === "skipped" ? skipped : all.filter(({ ev }) => ev.status === sel);
     if (!items.length) {
-      $("#list").innerHTML = `<div class="empty">No programmes match these filters.<br/><button type="button" class="link-btn" data-action="clear-filters">Clear all filters</button></div>`;
+      // Skipping the last matching programme must not look like a filter problem.
+      const hidden = everything.length - all.length;
+      $("#list").innerHTML = hidden
+        ? `<div class="empty">You skipped every programme that matches these filters.<br/>Open "✕ Skipped" to restore one.</div>`
+        : `<div class="empty">No programmes match these filters.<br/><button type="button" class="link-btn" data-action="clear-filters">Clear all filters</button></div>`;
       return;
     }
-    $("#list").innerHTML = items.map(({ p, ev }) => card(p, ev, sel === "saved")).join("");
+    $("#list").innerHTML = (sel === "saved" ? planHtml(saved) : "") + items.map(({ p, ev }) => card(p, ev, own)).join("");
   }
 
   /**
@@ -611,6 +704,8 @@
 
   function card(p, ev, showStatus) {
     const isSaved = state.saved.includes(p.id);
+    const isSkipped = state.skipped.includes(p.id);
+    const appFee = p.fees.application && !(p.fees.application.nonEUOnly && state.profile.citizenship === "eu") ? p.fees.application : null;
     const a = appFor(p);
     // Window text for the details view: "approx. 1 May 2027 – 15 Jul 2027".
     const winText = (w) => `${w.opens ? `${w.opensApprox ? "approx. " : ""}${fmtDate(w.opens)} – ` : "until "}${fmtDate(w.deadline)}`;
@@ -652,7 +747,10 @@
       <div class="meta-line">${meta.map(esc).join(" · ")}</div>
     </div>
     <div class="deadline${soon ? " soon" : ""}">
-      <button type="button" class="save-btn" data-id="${esc(p.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "Remove from" : "Add to"} shortlist: ${esc(p.name)}">${isSaved ? "★ Saved" : "☆ Save"}</button>
+      <div class="decide">
+        <button type="button" class="save-btn" data-id="${esc(p.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "Remove from" : "Add to"} my applications: ${esc(p.name)}">${isSaved ? "✓ Applying" : "✓ Apply"}</button>
+        <button type="button" class="skip-btn" data-id="${esc(p.id)}" aria-pressed="${isSkipped}" aria-label="${isSkipped ? "Restore" : "Skip"}: ${esc(p.name)}">${isSkipped ? "↩ Restore" : "✕ Skip"}</button>
+      </div>
       <span>${a.opens ? "Application" : "Deadline"}${a.isEu ? " · EU/EEA" : ""}</span>
       <strong>${a.opens ? `${esc(opensTxt)} – ` : ""}${fmtDate(a.deadline)}</strong>
       <small>${esc(winStatus)}</small>
@@ -686,6 +784,7 @@
             : p.fees.tuitionNonEU ? `${fmtEuro(p.fees.tuitionNonEU)} per semester for non-EU students.` : "none."}</p>
         <p><strong>Semester contribution</strong> (everyone pays it): ${sentence(p.fees.semester)}</p>
         ${p.fees.tuitionNote ? `<p>${sentence(p.fees.tuitionNote)}</p>` : ""}
+        ${appFee ? `<p><strong>Application fee:</strong> ${fmtEuro(appFee.amount)}${p.fees.application.nonEUOnly ? " for non-EU applicants" : ""}.${appFee.note ? " " + esc(appFee.note) : ""}</p>` : ""}
         ${p.fees.other ? `<p>${sentence(p.fees.other)}</p>` : ""}
       </div>
       <div>
@@ -772,7 +871,7 @@
       if (el.type === "number") el.addEventListener("blur", syncFormVisibility);
     });
     const fillForm = () => document.querySelectorAll("[data-key]").forEach((el) => (el.value = state.profile[el.dataset.key] ?? ""));
-    // Reset clears at once and offers Undo (no blocking confirm dialog). The shortlist is kept.
+    // Reset clears at once and offers Undo (no blocking confirm dialog). Apply/skip decisions are kept.
     let undoTimer = null;
     $("#reset-profile").addEventListener("click", () => {
       const before = { ...state.profile };
@@ -864,12 +963,18 @@
 
     $("#list").addEventListener("click", (e) => {
       if (e.target.closest('[data-action="clear-filters"]')) { clearFilters(); return; }
-      const b = e.target.closest(".save-btn");
+      const b = e.target.closest(".save-btn, .skip-btn");
       if (!b) return;
       const id = b.dataset.id;
-      state.saved = state.saved.includes(id) ? state.saved.filter((x) => x !== id) : [...state.saved, id];
+      // One decision per programme: choosing "apply" clears "skip" and the other way round.
+      const [mine, other] = b.classList.contains("save-btn") ? ["saved", "skipped"] : ["skipped", "saved"];
+      const wasOn = state[mine].includes(id);
+      state[mine] = wasOn ? state[mine].filter((x) => x !== id) : [...state[mine], id];
+      if (!wasOn) state[other] = state[other].filter((x) => x !== id);
       render();
-      const again = document.querySelector(`.save-btn[data-id="${CSS.escape(id)}"]`);
+      // Keep the keyboard focus on the same button; if the card left this tab, move to the tab bar.
+      const again = document.querySelector(`.${b.classList.contains("save-btn") ? "save-btn" : "skip-btn"}[data-id="${CSS.escape(id)}"]`)
+        || document.querySelector('.status-tab[aria-selected="true"]');
       if (again) again.focus();
     });
 

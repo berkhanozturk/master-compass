@@ -7,7 +7,8 @@ programme, what they already meet and what is still missing.
 - 179 programmes at 32 schools (public universities, universities of applied sciences, optional private schools), winter semester 2027/28
 - Grade conversion with the modified Bavarian formula, or the grade from a uni-assist VPD
 - Subject-ECTS rules, minimum grades, English/German requirements, GMAT/GRE, application windows, tuition
-- Filters by field, city/university, language, tuition; a personal shortlist
+- Filters by field, city/university, language, tuition; mark programmes "Apply" or "Skip"
+- "My applications" adds up the fees due at application (uni-assist, school fees), shows the next VPD and deadline dates and warns about per-university limits
 - Every programme links to its official sources and lists facts that still need checking
 
 ## Project structure
