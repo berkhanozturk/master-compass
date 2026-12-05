@@ -190,7 +190,78 @@ for (const p of programs) {
   if (/\b(undefined|NaN)\b/.test(text)) err(id, 'the text contains "undefined" or "NaN"');
 }
 
-// ---------- 3. Optional: write every source link for the link check ----------
+// ---------- 3. Translations: every interface text must exist in every dictionary ----------
+// English is the source. Keys come from three places: T`…` templates in app.js (each ${…}
+// becomes {0}, {1}, …), the labels of add("…", "Label", …) calls, and the text, placeholders
+// and aria-labels of index.html. Dictionaries: master-compass/i18n/<lang>.js.
+/** Reads the template literal that starts at src[i] (a backtick). Returns its key, the ${…} sources and the end index. */
+function readTemplate(src, i) {
+  let key = "", n = 0;
+  const exprs = [];
+  for (i++; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === "\\") { key += src[i + 1]; i++; continue; }
+    if (ch === "`") return { key, exprs, end: i };
+    if (ch !== "$" || src[i + 1] !== "{") { key += ch; continue; }
+    const start = i + 2;
+    let depth = 1;
+    for (i = start; i < src.length && depth; i++) {
+      const c = src[i];
+      if (c === "`") i = readTemplate(src, i).end;
+      else if (c === '"' || c === "'") { for (i++; src[i] !== c; i++) if (src[i] === "\\") i++; }
+      else if (c === "{") depth++;
+      else if (c === "}") depth--;
+    }
+    i--; // now on the closing brace
+    exprs.push(src.slice(start, i));
+    key += `{${n++}}`;
+  }
+  throw new Error("unterminated template literal");
+}
+function templateKeys(src, keys) {
+  for (let i = 0; i < src.length; i++) {
+    if (src[i] !== "`") continue;
+    const t = readTemplate(src, i);
+    if (src[i - 1] === "T" && !/[\w$.]/.test(src[i - 2] || " ")) keys.add(t.key);
+    t.exprs.forEach((e) => templateKeys(e, keys));
+    i = t.end;
+  }
+}
+const uiKeys = new Set();
+try {
+  const appSrc = fs.readFileSync(path.join(SITE, "app.js"), "utf8");
+  templateKeys(appSrc, uiKeys);
+  for (const m of appSrc.matchAll(/\badd\("\w+", "([^"]+)"/g)) uiKeys.add(m[1]);
+  const body = html.replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/g, "").replace(/^[\s\S]*<body>/, "");
+  const unescape = (t) => t.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"');
+  for (const part of body.split(/<[^>]+>/)) {
+    const t = unescape(part.replace(/\s+/g, " ").trim());
+    if (/[a-z]{2}/.test(t)) uiKeys.add(t); // skips "GMAT", "A1", "EN": names and codes stay as they are
+  }
+  for (const m of body.matchAll(/\b(?:placeholder|aria-label)="([^"]+)"/g)) if (/[a-z]{2}/.test(m[1])) uiKeys.add(unescape(m[1]));
+  uiKeys.add((html.match(/<title>([^<]+)<\/title>/) || [])[1]);
+
+  const dictDir = path.join(SITE, "i18n");
+  for (const f of fs.existsSync(dictDir) ? fs.readdirSync(dictDir).filter((x) => x.endsWith(".js")) : []) {
+    const box = vm.createContext({});
+    box.window = box;
+    vm.runInContext(fs.readFileSync(path.join(dictDir, f), "utf8"), box, { filename: f });
+    const lang = f.replace(/\.js$/, "");
+    const dict = (box.MC_I18N || {})[lang];
+    if (!dict) { err(`i18n/${f}`, `does not set window.MC_I18N.${lang}`); continue; }
+    if (!html.includes(`<script src="i18n/${f}"></script>`)) err(`i18n/${f}`, "the file exists but index.html does not load it");
+    const slots = (t) => [...new Set(String(t).match(/\{\d+\}/g) || [])].sort().join("");
+    for (const k of uiKeys) {
+      if (!isStr(dict[k])) err(`i18n/${f}`, `no translation for "${k}"`);
+      else if ([...(dict[k].match(/\{\d+\}/g) || [])].some((s) => !k.includes(s))) err(`i18n/${f}`, `the translation of "${k}" uses a placeholder the English text does not have`);
+      else if (slots(dict[k]) !== slots(k)) warn(`i18n/${f}`, `the translation of "${k}" drops a placeholder`);
+    }
+  }
+} catch (e) {
+  err("i18n", `the translation check failed: ${e.message}`);
+}
+
+// ---------- 4. Optional: write every source link for the link check ----------
 // `node scripts/check-data.js --links links.md` lists the finished URLs (the data files build
 // some of them from a shared base, so scanning the raw files would test half URLs).
 const linksAt = process.argv.indexOf("--links");
@@ -206,7 +277,7 @@ if (linksAt > -1 && process.argv[linksAt + 1]) {
   console.log(`Wrote ${byUrl.size} unique links to ${process.argv[linksAt + 1]}.`);
 }
 
-// ---------- 4. Report ----------
+// ---------- 5. Report ----------
 const lines = [];
 lines.push(`Checked ${programs.length} programmes from ${listed.length - 1} data files.`);
 lines.push(errors.length ? `\n${errors.length} error(s):` : "\nNo errors.");
