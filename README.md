@@ -44,6 +44,12 @@ Then open http://localhost:5173.
 each portal opens and each deadline. "Add to calendar (.ics)" downloads those steps as all-day events with
 reminders; the file is built in the browser and nothing is sent anywhere.
 
+## Tracking
+
+Each chosen programme has a status you set yourself: preparing, submitted, admitted, waiting list or
+rejected. Once an application is submitted, its dates leave the step list and the calendar file. The
+status is kept in this browser only.
+
 ## Languages
 
 The interface is in English and Turkish. The language follows the browser, the EN/TR switch in the header, or

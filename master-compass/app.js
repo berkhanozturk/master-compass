@@ -88,6 +88,11 @@
   const UA_FIRST = 75, UA_NEXT = 30;
 
   // ---------- storage (best effort) ----------
+  // How far a chosen application is. The user sets it; nothing is checked against a portal.
+  const STAGES = ["preparing", "submitted", "admitted", "waitlist", "rejected"];
+  const STAGE_LABELS = { preparing: T`Preparing`, submitted: T`Submitted`, admitted: T`Admitted`, waitlist: T`Waiting list`, rejected: T`Rejected` };
+  const stageOf = (id) => state.progress[id] || "preparing";
+
   function load() {
     try {
       const raw = localStorage.getItem(STORE_KEY);
@@ -98,10 +103,15 @@
         if (filters.status === "saved" || filters.status === "skipped") filters.status = ""; // always open on a results tab
         const list = (v) => (Array.isArray(v) ? v : []);
         // `saved` = programmes the user will apply to (the former shortlist); `skipped` = ruled out.
-        return { profile: { ...DEFAULT_PROFILE, ...d.profile }, filters, saved: list(d.saved), skipped: list(d.skipped).filter((id) => !list(d.saved).includes(id)) };
+        // `progress` = how far each chosen application is (absent = still preparing).
+        const progress = {};
+        Object.entries(d.progress && typeof d.progress === "object" ? d.progress : {}).forEach(([id, st]) => {
+          if (list(d.saved).includes(id) && STAGES.includes(st) && st !== "preparing") progress[id] = st;
+        });
+        return { profile: { ...DEFAULT_PROFILE, ...d.profile }, filters, saved: list(d.saved), skipped: list(d.skipped).filter((id) => !list(d.saved).includes(id)), progress };
       }
     } catch (e) { /* ignore */ }
-    return { profile: { ...DEFAULT_PROFILE }, filters: { ...DEFAULT_FILTERS }, saved: [], skipped: [] };
+    return { profile: { ...DEFAULT_PROFILE }, filters: { ...DEFAULT_FILTERS }, saved: [], skipped: [], progress: {} };
   }
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
@@ -597,7 +607,9 @@
     const schoolFees = items.map(({ p }) => p.fees.application).filter((f) => f && !(f.nonEUOnly && eu));
     const schoolFee = schoolFees.reduce((s, f) => s + f.amount, 0);
 
-    const open = items.filter(({ p }) => daysUntil(appFor(p).deadline) >= 0);
+    // Dates matter only for applications that are not sent yet.
+    const todo = items.filter(({ p }) => stageOf(p.id) === "preparing");
+    const open = todo.filter(({ p }) => daysUntil(appFor(p).deadline) >= 0);
     const byDate = (a, b) => a.date.localeCompare(b.date);
     const firstDeadline = open.map(({ p }) => ({ date: appFor(p).deadline, p })).sort(byDate)[0] || null;
     const firstVpd = open.filter(({ p }) => p.application.vpd)
@@ -616,7 +628,7 @@
     const count = (n) => (n === 1 ? T`1 programme` : T`${n} programmes`);
     const notMet = items.filter(({ ev }) => ev.status === "no").length;
     if (notMet) warnings.push(T`${count(notMet)}: a hard requirement is not met yet. See the cards below.`);
-    const closed = items.length - open.length;
+    const closed = todo.length - open.length;
     if (closed) warnings.push(T`${count(closed)}: the application window has closed for this intake.`);
     if (route.unclear.length) warnings.push(T`${[...new Set(route.unclear.map((p) => p.university))].join(", ")}: the pages do not say clearly whether uni-assist is used. If it is, add ${fmtEuro(UA_NEXT)} per programme.`);
     if (firstVpd && daysUntil(firstVpd.date) < 0) warnings.push(T`The safe date to request a VPD for ${firstVpd.p.university} has passed. Request it now.`);
@@ -625,6 +637,8 @@
       n: items.length, unis: new Set(items.map(({ p }) => p.university)).size,
       uaChoices, uaFee, schoolFee, waivable: schoolFees.some((f) => f.note),
       firstDeadline, firstVpd, warnings,
+      stages: STAGES.map((k) => [items.filter(({ p }) => stageOf(p.id) === k).length, STAGE_LABELS[k]]).filter(([n]) => n),
+      started: todo.length < items.length,
       routes: [
         [route.vpd.length, vpdUnis.size === 1 ? T`VPD from uni-assist first (1 university), then the university's own portal` : T`VPD from uni-assist first (${vpdUnis.size} universities), then the university's own portal`],
         [route.apply.length, T`application through uni-assist`],
@@ -651,7 +665,7 @@
     };
     items.forEach(({ p }) => {
       const a = appFor(p);
-      if (daysUntil(a.deadline) < 0) return;
+      if (stageOf(p.id) !== "preparing" || daysUntil(a.deadline) < 0) return;
       if (a.vpd) put("vpd", addDays(a.deadline, -7 * (a.vpdWeeks || 8)), p);
       if (a.opens && daysUntil(a.opens) > 0) put("opens", a.opens, p, a.opensApprox);
       put("deadline", a.deadline, p);
@@ -735,6 +749,7 @@
     ${pl.firstVpd ? cell(T`Request VPD by`, fmtDate(pl.firstVpd.date), `${when(pl.firstVpd)} · ${pl.firstVpd.p.university}`) : ""}
     ${pl.firstDeadline ? cell(T`First deadline`, fmtDate(pl.firstDeadline.date), `${when(pl.firstDeadline)} · ${pl.firstDeadline.p.university}`) : ""}
   </div>
+  ${pl.started ? `<p class="plan-progress"><span>${T`Where you stand:`}</span> ${pl.stages.map(([n, label]) => `<strong>${n}</strong> ${esc(label.toLowerCase())}`).join(" · ")}</p>` : ""}
   <ul class="plan-routes">${pl.routes.map(([n, text]) => `<li><strong>${n} ×</strong> ${esc(text)}</li>`).join("")}</ul>
   ${pl.warnings.length ? `<ul class="plan-warn">${pl.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
   ${steps.length ? `<h4 class="plan-h">${T`Your steps, in order`}</h4>
@@ -864,6 +879,8 @@
       <small>${esc(winStatus)}</small>
     </div>
   </div>
+  ${isSaved ? `<label class="track ${stageOf(p.id)}"><span>${T`Application status`}</span>
+    <select class="track-sel" data-id="${esc(p.id)}">${STAGES.map((k) => `<option value="${k}"${k === stageOf(p.id) ? " selected" : ""}>${esc(STAGE_LABELS[k])}</option>`).join("")}</select></label>` : ""}
   ${p.notice && p.notice.type === "warning" ? `<p class="notice"><strong>${T`Note:`}</strong> ${esc(p.notice.text)}</p>` : ""}
   ${todo.length
     ? `<div class="todo"><ul>${todo.map((c) => `<li class="${c.s}"><strong>${esc(c.label)}</strong>${esc(c.detail)}</li>`).join("")}</ul></div>`
@@ -1083,10 +1100,21 @@
       const wasOn = state[mine].includes(id);
       state[mine] = wasOn ? state[mine].filter((x) => x !== id) : [...state[mine], id];
       if (!wasOn) state[other] = state[other].filter((x) => x !== id);
+      if (!state.saved.includes(id)) delete state.progress[id];
       render();
       // Keep the keyboard focus on the same button; if the card left this tab, move to the tab bar.
       const again = document.querySelector(`.${b.classList.contains("save-btn") ? "save-btn" : "skip-btn"}[data-id="${CSS.escape(id)}"]`)
         || document.querySelector('.status-tab[aria-selected="true"]');
+      if (again) again.focus();
+    });
+
+    $("#list").addEventListener("change", (e) => {
+      const sel = e.target.closest(".track-sel");
+      if (!sel) return;
+      const id = sel.dataset.id;
+      if (sel.value === "preparing") delete state.progress[id]; else state.progress[id] = sel.value;
+      render();
+      const again = document.querySelector(`.track-sel[data-id="${CSS.escape(id)}"]`);
       if (again) again.focus();
     });
 
