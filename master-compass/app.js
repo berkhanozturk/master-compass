@@ -783,6 +783,7 @@
   <small class="plan-ics-note">${T`Tick a document when you have it in the form the universities ask for. Each card shows what is still missing for that programme. The files stay with you; nothing is uploaded here.`}</small>` : ""}
   ${steps.length ? `<h4 class="plan-h">${T`Your steps, in order`}</h4>
   <ol class="plan-steps">${steps.map((s) => `<li class="${daysUntil(s.date) < 0 ? "late" : ""}"><time datetime="${s.date}">${fmtDate(s.date)}</time><div><strong>${esc(stepTitle(s))}</strong><small>${esc(when(s))} · ${esc(s.programs.map((p) => p.name).join(", "))}</small></div></li>`).join("")}</ol>
+  <a class="plan-ics plan-apply" href="apply.html">${T`Apply step by step`}</a>
   <button type="button" class="plan-ics" data-action="ics">${T`Add to calendar (.ics)`}</button>
   <small class="plan-ics-note">${T`Downloads a calendar file with these dates and reminders. Open it to add them to your phone or computer calendar.`}</small>` : ""}
   <p class="plan-note">${pl.uaChoices ? T`uni-assist charges ${fmtEuro(UA_FIRST)} for the first choice in a semester and ${fmtEuro(UA_NEXT)} for each further one; one VPD per university is assumed.` + " " : ""}${pl.waivable ? T`Some school fees can be waived (see the card).` + " " : ""}${T`Tuition, the semester contribution, test and translation costs are not included. You create the accounts, pay and submit yourself.`}</p>

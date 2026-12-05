@@ -231,6 +231,8 @@ const uiKeys = new Set();
 try {
   const appSrc = fs.readFileSync(path.join(SITE, "app.js"), "utf8");
   templateKeys(appSrc, uiKeys);
+  // apply.html has no text of its own: apply.js renders the whole page through T.
+  templateKeys(fs.readFileSync(path.join(SITE, "apply.js"), "utf8"), uiKeys);
   for (const m of appSrc.matchAll(/\badd\("\w+", "([^"]+)"/g)) uiKeys.add(m[1]);
   const body = html.replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/g, "").replace(/^[\s\S]*<body>/, "");
   const unescape = (t) => t.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"');

@@ -57,6 +57,21 @@ certificate, ...). Tick what is ready; each card then shows how many of its docu
 `docs.js` maps the free-text document lines of the data to these kinds. Lines it cannot map are
 programme-specific forms and stay on the card. No files are stored or uploaded, only the ticks.
 
+## Applying step by step (`apply.html`)
+
+Three parts, all rendered by `apply.js`:
+
+- **My details**: the applicant's personal, school, bachelor and language details, entered once and kept in
+  this browser (`master-compass-person-v1`). Every value has a copy button.
+- **Step by step**: a fixed checklist per chosen programme, built from the route in the data (uni-assist,
+  VPD, the university's own portal). It cannot know what a portal really looks like.
+- **Live helper**: the applicant gives a screenshot of the portal screen (file, paste, or a shared tab that
+  can be watched for changes). A Gemini model, called from the browser with the applicant's own API key,
+  names the screen, maps each visible field to a saved detail and says what to press next. The model gets
+  the screenshot and the names of the saved fields, never their values; the page fills the values in locally.
+
+Nothing here logs in, submits or pays. The applicant does that.
+
 ## Languages
 
 The interface is in English and Turkish. The language follows the browser, the EN/TR switch in the header, or
