@@ -50,6 +50,13 @@ Each chosen programme has a status you set yourself: preparing, submitted, admit
 rejected. Once an application is submitted, its dates leave the step list and the calendar file. The
 status is kept in this browser only.
 
+## Documents
+
+"My applications" lists the kinds of document the chosen programmes ask for (transcript, CV, language
+certificate, ...). Tick what is ready; each card then shows how many of its documents are still missing.
+`docs.js` maps the free-text document lines of the data to these kinds. Lines it cannot map are
+programme-specific forms and stay on the card. No files are stored or uploaded, only the ticks.
+
 ## Languages
 
 The interface is in English and Turkish. The language follows the browser, the EN/TR switch in the header, or

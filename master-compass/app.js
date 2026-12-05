@@ -93,6 +93,30 @@
   const STAGE_LABELS = { preparing: T`Preparing`, submitted: T`Submitted`, admitted: T`Admitted`, waitlist: T`Waiting list`, rejected: T`Rejected` };
   const stageOf = (id) => state.progress[id] || "preparing";
 
+  // Document kinds the applicant prepares once and reuses (see docs.js). `state.docs` = the kinds that are ready.
+  const DOCS = window.MC_DOCS;
+  const DOC_LABELS = {
+    vpd: T`VPD from uni-assist`, passport: T`Passport`, photo: T`Passport photo`, school: T`School-leaving certificate`,
+    bachelor: T`Bachelor certificate or proof of enrolment`, transcript: T`Transcript of records`,
+    modules: T`Module handbook or course descriptions`, grading: T`Grading scale of your university`,
+    translation: T`Certified translations`, german: T`German certificate`, english: T`English certificate`, cv: T`CV`,
+    motivation: T`Letter of motivation`, reference: T`Letters of recommendation`, test: T`GMAT, GRE or a similar test`,
+    work: T`Proof of work experience`,
+  };
+  /** The document lines of a programme, each with its kinds and whether everything it needs is ready. */
+  function docLines(p) {
+    return p.documents.map((text) => {
+      const c = DOCS.classify(text, p);
+      return { text, ...c, ready: c.kinds.length > 0 && c.kinds.every((k) => state.docs.includes(k)) };
+    });
+  }
+  /** Counts for one programme: required lines we can track, how many are ready, and lines only this programme has. */
+  function docCount(p) {
+    const req = docLines(p).filter((l) => !l.conditional);
+    const tracked = req.filter((l) => l.kinds.length);
+    return { total: tracked.length, ready: tracked.filter((l) => l.ready).length, own: req.length - tracked.length };
+  }
+
   function load() {
     try {
       const raw = localStorage.getItem(STORE_KEY);
@@ -108,10 +132,10 @@
         Object.entries(d.progress && typeof d.progress === "object" ? d.progress : {}).forEach(([id, st]) => {
           if (list(d.saved).includes(id) && STAGES.includes(st) && st !== "preparing") progress[id] = st;
         });
-        return { profile: { ...DEFAULT_PROFILE, ...d.profile }, filters, saved: list(d.saved), skipped: list(d.skipped).filter((id) => !list(d.saved).includes(id)), progress };
+        return { profile: { ...DEFAULT_PROFILE, ...d.profile }, filters, saved: list(d.saved), skipped: list(d.skipped).filter((id) => !list(d.saved).includes(id)), progress, docs: list(d.docs).filter((k) => DOCS.ORDER.includes(k)) };
       }
     } catch (e) { /* ignore */ }
-    return { profile: { ...DEFAULT_PROFILE }, filters: { ...DEFAULT_FILTERS }, saved: [], skipped: [], progress: {} };
+    return { profile: { ...DEFAULT_PROFILE }, filters: { ...DEFAULT_FILTERS }, saved: [], skipped: [], progress: {}, docs: [] };
   }
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
@@ -639,6 +663,8 @@
       firstDeadline, firstVpd, warnings,
       stages: STAGES.map((k) => [items.filter(({ p }) => stageOf(p.id) === k).length, STAGE_LABELS[k]]).filter(([n]) => n),
       started: todo.length < items.length,
+      // Kinds of document the applications still being prepared ask for, with the number of applications.
+      docs: DOCS.ORDER.map((k) => ({ k, n: todo.filter(({ p }) => docLines(p).some((l) => !l.conditional && l.kinds.includes(k))).length })).filter((d) => d.n),
       routes: [
         [route.vpd.length, vpdUnis.size === 1 ? T`VPD from uni-assist first (1 university), then the university's own portal` : T`VPD from uni-assist first (${vpdUnis.size} universities), then the university's own portal`],
         [route.apply.length, T`application through uni-assist`],
@@ -752,6 +778,9 @@
   ${pl.started ? `<p class="plan-progress"><span>${T`Where you stand:`}</span> ${pl.stages.map(([n, label]) => `<strong>${n}</strong> ${esc(label.toLowerCase())}`).join(" · ")}</p>` : ""}
   <ul class="plan-routes">${pl.routes.map(([n, text]) => `<li><strong>${n} ×</strong> ${esc(text)}</li>`).join("")}</ul>
   ${pl.warnings.length ? `<ul class="plan-warn">${pl.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+  ${pl.docs.length ? `<h4 class="plan-h">${T`Your documents`} <small>${T`${pl.docs.filter((d) => state.docs.includes(d.k)).length} of ${pl.docs.length} ready`}</small></h4>
+  <ul class="vault">${pl.docs.map((d) => `<li><label><input type="checkbox" class="doc-check" data-kind="${d.k}"${state.docs.includes(d.k) ? " checked" : ""}/><span>${esc(DOC_LABELS[d.k])}</span><small>${d.n === 1 ? T`1 application` : T`${d.n} applications`}</small></label></li>`).join("")}</ul>
+  <small class="plan-ics-note">${T`Tick a document when you have it in the form the universities ask for. Each card shows what is still missing for that programme. The files stay with you; nothing is uploaded here.`}</small>` : ""}
   ${steps.length ? `<h4 class="plan-h">${T`Your steps, in order`}</h4>
   <ol class="plan-steps">${steps.map((s) => `<li class="${daysUntil(s.date) < 0 ? "late" : ""}"><time datetime="${s.date}">${fmtDate(s.date)}</time><div><strong>${esc(stepTitle(s))}</strong><small>${esc(when(s))} · ${esc(s.programs.map((p) => p.name).join(", "))}</small></div></li>`).join("")}</ol>
   <button type="button" class="plan-ics" data-action="ics">${T`Add to calendar (.ics)`}</button>
@@ -880,7 +909,8 @@
     </div>
   </div>
   ${isSaved ? `<label class="track ${stageOf(p.id)}"><span>${T`Application status`}</span>
-    <select class="track-sel" data-id="${esc(p.id)}">${STAGES.map((k) => `<option value="${k}"${k === stageOf(p.id) ? " selected" : ""}>${esc(STAGE_LABELS[k])}</option>`).join("")}</select></label>` : ""}
+    <select class="track-sel" data-id="${esc(p.id)}">${STAGES.map((k) => `<option value="${k}"${k === stageOf(p.id) ? " selected" : ""}>${esc(STAGE_LABELS[k])}</option>`).join("")}</select></label>
+  ${((c) => c.total ? `<p class="docs-line${c.ready === c.total ? " done" : ""}">${T`Documents: ${c.ready} of ${c.total} ready`}${c.own ? " · " + (c.own === 1 ? T`1 more is specific to this programme` : T`${c.own} more are specific to this programme`) : ""}</p>` : "")(docCount(p))}` : ""}
   ${p.notice && p.notice.type === "warning" ? `<p class="notice"><strong>${T`Note:`}</strong> ${esc(p.notice.text)}</p>` : ""}
   ${todo.length
     ? `<div class="todo"><ul>${todo.map((c) => `<li class="${c.s}"><strong>${esc(c.label)}</strong>${esc(c.detail)}</li>`).join("")}</ul></div>`
@@ -914,7 +944,7 @@
       </div>
       <div>
         <h4>${T`Documents`}</h4>
-        <ul>${p.documents.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>
+        <ul>${isSaved ? docLines(p).map((l) => `<li${l.ready ? ' class="doc-ready"' : ""}>${esc(l.text)}</li>`).join("") : p.documents.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>
       </div>
       <div>
         <h4>${T`Requirements in detail`}</h4>
@@ -1109,6 +1139,15 @@
     });
 
     $("#list").addEventListener("change", (e) => {
+      const box = e.target.closest(".doc-check");
+      if (box) {
+        const k = box.dataset.kind;
+        state.docs = box.checked ? [...state.docs.filter((x) => x !== k), k] : state.docs.filter((x) => x !== k);
+        render();
+        const same = document.querySelector(`.doc-check[data-kind="${k}"]`);
+        if (same) same.focus();
+        return;
+      }
       const sel = e.target.closest(".track-sel");
       if (!sel) return;
       const id = sel.dataset.id;
