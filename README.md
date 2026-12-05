@@ -18,6 +18,8 @@ master-compass/
   index.html        page markup
   styles.css        design
   app.js            eligibility logic and UI
+  i18n.js           picks the interface language (English or Turkish)
+  i18n/tr.js        Turkish interface texts
   data/
     SCHEMA.md       data format (read this before adding a university)
     _meta.js        cycle and last-update date
@@ -36,6 +38,16 @@ powershell -ExecutionPolicy Bypass -File .\serve.ps1
 
 Then open http://localhost:5173.
 
+## Languages
+
+The interface is in English and Turkish. The language follows the browser, the EN/TR switch in the header, or
+`?lang=tr` in the address (handy for links in Turkish ads). English is the source text: `app.js` marks every
+interface text with the `T` tag and `i18n/tr.js` maps the English text to Turkish. Programme details
+(requirements, routes, documents) are not translated; they stay as on the official pages.
+
+To add a text, write it in English in `app.js` or `index.html` and add the Turkish line to `i18n/tr.js`.
+The data check fails if a translation is missing.
+
 ## Data
 
 All requirements come from official university pages and admission regulations. They change every year, so every
@@ -43,7 +55,7 @@ card shows a "last checked" date and links to the official source. Always confir
 
 ## Automatic checks (GitHub Actions)
 
-- **Data check** (`scripts/check-data.js`): runs on every push. On `main` it runs before publishing, so broken data
+- **Data check** (`scripts/check-data.js`): runs on every push. It also checks that every interface text has a translation. On `main` it runs before publishing, so broken data
   never reaches the live site. It also warns about deadlines that have passed and data not checked for a year.
 - **Link check** (`.github/workflows/check-links.yml`): every Monday it tests all official links in the data and opens a
   "Broken links" issue if some fail. It closes the issue once they work again. Start it by hand from the Actions tab.

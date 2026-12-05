@@ -5,34 +5,48 @@
   const META = window.PROGRAMS_META || {};
   const STORE_KEY = "master-compass-v1";
 
+  // ---------- language ----------
+  // i18n.js picks the language and loads the dictionaries. English is the source text:
+  // a string missing from a dictionary is simply shown in English.
+  const LANG = window.MC_LANG || "en";
+  const DICT = (window.MC_I18N || {})[LANG] || {};
+  const DATE_LOCALE = LANG === "tr" ? "tr-TR" : "en-GB";
+  /** Tag for UI text: a template "Closes in ${n}" tagged with T looks up the key "Closes in {0}". */
+  function T(strings, ...vals) {
+    const key = strings.reduce((acc, part, i) => acc + "{" + (i - 1) + "}" + part);
+    return (DICT[key] || key).replace(/\{(\d+)\}/g, (_, i) => vals[i]);
+  }
+  /** Text that comes from the data (intake, rule labels): translated if the dictionary knows it. */
+  const tx = (text) => DICT[text] || text;
+
   const FIELD_LABELS = {
-    management: "Management",
-    finance: "Finance",
-    marketing: "Marketing",
-    accounting: "Accounting & Tax",
-    "supply-chain": "Supply Chain",
-    economics: "Economics",
-    analytics: "Analytics",
-    "information-systems": "Information Systems",
-    health: "Health",
-    sustainability: "Sustainability",
-    entrepreneurship: "Entrepreneurship & Innovation",
+    management: T`Management`,
+    finance: T`Finance`,
+    marketing: T`Marketing`,
+    accounting: T`Accounting & Tax`,
+    "supply-chain": T`Supply Chain`,
+    economics: T`Economics`,
+    analytics: T`Analytics`,
+    "information-systems": T`Information Systems`,
+    health: T`Health`,
+    sustainability: T`Sustainability`,
+    entrepreneurship: T`Entrepreneurship & Innovation`,
   };
   const CAT_LABELS = {
-    business: "Business admin.",
-    economics: "Economics",
-    math: "Mathematics",
-    statistics: "Statistics",
-    informatics: "Informatics",
-    accounting: "Accounting / finance / tax",
-    engineering: "Engineering / natural sciences",
+    business: T`Business admin.`,
+    economics: T`Economics`,
+    math: T`Mathematics`,
+    statistics: T`Statistics`,
+    informatics: T`Informatics`,
+    accounting: T`Accounting / finance / tax`,
+    engineering: T`Engineering / natural sciences`,
   };
   const CEFR = ["none", "A1", "A2", "B1", "B2", "C1", "C2"];
   const STATUS = {
-    eligible: { label: "You meet the requirements", tab: "Eligible", icon: "✓", rank: 0 },
-    action: { label: "Almost: action needed", tab: "Almost there", icon: "!", rank: 1 },
-    incomplete: { label: "Complete your profile", tab: "Profile incomplete", icon: "…", rank: 2 },
-    no: { label: "Not eligible yet", tab: "Not eligible yet", icon: "✕", rank: 3 },
+    eligible: { label: T`You meet the requirements`, tab: T`Eligible`, icon: "✓", rank: 0 },
+    action: { label: T`Almost: action needed`, tab: T`Almost there`, icon: "!", rank: 1 },
+    incomplete: { label: T`Complete your profile`, tab: T`Profile incomplete`, icon: "…", rank: 2 },
+    no: { label: T`Not eligible yet`, tab: T`Not eligible yet`, icon: "✕", rank: 3 },
   };
 
   const DEFAULT_PROFILE = {
@@ -62,12 +76,12 @@
   const DEFAULT_FILTERS = { search: "", city: "", uni: "", lang: "", tuition: "", sort: "deadline", fields: [], notest: false, nogerman: false, private: false, inst: "", status: "" };
   const STATUS_ORDER = ["eligible", "action", "incomplete", "no"];
   const TAB_HINTS = {
-    eligible: "Programmes where you meet every requirement we can check. Open a card for documents and deadlines.",
-    action: "You meet the subject requirements, but something is still missing, e.g. a language certificate or a credit count to confirm.",
-    incomplete: "Fill in the missing parts of your profile to see whether you qualify.",
-    no: "A hard requirement is not met yet. Each card shows what is missing.",
-    saved: "Programmes you decided to apply to, sorted by deadline. Filters don't apply here.",
-    skipped: "Programmes you ruled out. They are hidden from the other tabs. Restore one to bring it back.",
+    eligible: T`Programmes where you meet every requirement we can check. Open a card for documents and deadlines.`,
+    action: T`You meet the subject requirements, but something is still missing, e.g. a language certificate or a credit count to confirm.`,
+    incomplete: T`Fill in the missing parts of your profile to see whether you qualify.`,
+    no: T`A hard requirement is not met yet. Each card shows what is missing.`,
+    saved: T`Programmes you decided to apply to, sorted by deadline. Filters don't apply here.`,
+    skipped: T`Programmes you ruled out. They are hidden from the other tabs. Restore one to bring it back.`,
   };
   // uni-assist handling fees per semester (uni-assist.de "Pay & submit", checked 2026-12-05):
   // the first chosen course costs UA_FIRST, each further one UA_NEXT. A VPD request costs the same.
@@ -104,7 +118,7 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
   const parseDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
-  const fmtDate = (s) => parseDate(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const fmtDate = (s) => parseDate(s).toLocaleDateString(DATE_LOCALE, { day: "numeric", month: "short", year: "numeric" });
   const daysUntil = (s) => Math.round((parseDate(s) - today()) / 86400000);
   const pad = (n) => String(n).padStart(2, "0");
   const addDays = (s, n) => {
@@ -113,7 +127,7 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   };
 
-  const days = (n) => `${n} day${n === 1 ? "" : "s"}`;
+  const days = (n) => (n === 1 ? T`1 day` : T`${n} days`);
   /** Lower-case, accents removed (ö → o), so "Gottingen" finds "Göttingen". */
   const fold = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   // German spellings people type for the English city names used in the data.
@@ -147,15 +161,15 @@
   /** Tells the user which grade input is missing or invalid. */
   function gradeMissingMsg() {
     const p = state.profile;
-    if (p.gradeSource === "vpd") return "Enter the grade from your uni-assist VPD (1.0–4.0).";
+    if (p.gradeSource === "vpd") return T`Enter the grade from your uni-assist VPD (1.0–4.0).`;
     const g = num(p.grade);
     const max = p.gradeScale === "tr4" ? 4 : p.gradeScale === "100" ? 100 : 4;
-    if (g === null) return "Enter your GPA to see your German grade.";
-    if (p.gradeScale === "de") return "Enter a passing German grade between 1.0 and 4.0.";
-    if (g < 0 || g > max) return `Enter a GPA between 0 and ${max}.`;
+    if (g === null) return T`Enter your GPA to see your German grade.`;
+    if (p.gradeScale === "de") return T`Enter a passing German grade between 1.0 and 4.0.`;
+    if (g < 0 || g > max) return T`Enter a GPA between 0 and ${max}.`;
     const min = num(p.gradeMin);
-    if (min === null) return "Enter the minimum grade needed to graduate.";
-    return `The minimum grade to graduate must be between 0 and ${max}, and below your scale's best grade.`;
+    if (min === null) return T`Enter the minimum grade needed to graduate.`;
+    return T`The minimum grade to graduate must be between 0 and ${max}, and below your scale's best grade.`;
   }
 
   // uni-assist style: cut off after the first decimal
@@ -176,7 +190,7 @@
     const a = p.application;
     return state.profile.citizenship === "eu" && a.eu ? { ...a, ...a.eu, isEu: true } : a;
   }
-  const fmtEuro = (n) => "€" + Math.round(n).toLocaleString("en-US");
+  const fmtEuro = (n) => (LANG === "tr" ? Math.round(n).toLocaleString("tr-TR") + " €" : "€" + Math.round(n).toLocaleString("en-US"));
   /** Escaped text that ends with exactly one full stop (data strings may or may not have one). */
   const sentence = (s) => { const t = esc(String(s).trim()); return /[.!?]\)?$/.test(t) ? t : t + "."; };
 
@@ -192,8 +206,8 @@
     return { ...c, min, have, ok: have >= min };
   }
   function condText(c) {
-    if (c.isGrade) return `${c.label}: yours ${c.have}${c.ok ? " ✓" : " ✕"}`;
-    return `${c.label}: ${c.have}/${c.min}${c.ok ? " ✓" : ` (${c.min - c.have} missing)`}`;
+    if (c.isGrade) return T`${tx(c.label)}: yours ${c.have}` + (c.ok ? " ✓" : " ✕");
+    return `${tx(c.label)}: ${c.have}/${c.min}` + (c.ok ? " ✓" : " " + T`(${c.min - c.have} missing)`);
   }
 
   // ---------- evaluation ----------
@@ -202,19 +216,20 @@
     const checks = [];
     // detail = short text shown on the card; more = extra context shown only in the details view.
     // full = replaces detail in the details view when the card shows a shortened version.
-    const add = (s, label, detail, more, full) => checks.push({ s, label, detail, more, full });
+    // Labels are translated here; check-data.js collects them from the add("…", "Label", …) calls.
+    const add = (s, label, detail, more, full) => checks.push({ s, label: tx(label), detail, more, full });
 
     // 1. Bachelor field
     const bf = p.bachelorFields;
-    if (bf.standard.includes(prof.field)) add("ok", "Bachelor field", "Your field is one of the standard routes into this programme.");
-    else if (bf.relatedAllowed) add("warn", "Bachelor field", "Not a standard route; the committee decides case by case.", bf.note);
-    else add("fail", "Bachelor field", "This programme does not accept your field of study.");
+    if (bf.standard.includes(prof.field)) add("ok", "Bachelor field", T`Your field is one of the standard routes into this programme.`);
+    else if (bf.relatedAllowed) add("warn", "Bachelor field", T`Not a standard route; the committee decides case by case.`, bf.note);
+    else add("fail", "Bachelor field", T`This programme does not accept your field of study.`);
 
     // 2. Subject-specific ECTS
     if (!p.ectsRules.length) {
-      add("info", "Subject ECTS", p.ectsNote || "No fixed subject minimums.");
+      add("info", "Subject ECTS", p.ectsNote || T`No fixed subject minimums.`);
     } else if (!hasAnyEcts()) {
-      add("pending", "Subject ECTS", "Enter your ECTS by subject to check this.", "Required: " + describeRules(p.ectsRules) + ".");
+      add("pending", "Subject ECTS", T`Enter your ECTS by subject to check this.`, T`Required: ${describeRules(p.ectsRules)}.`);
     } else {
       const results = p.ectsRules.map((alt) => alt.map(evalCond));
       const passing = results.find((alt) => alt.every((c) => c.ok));
@@ -224,7 +239,7 @@
       else {
         // On the card, list only the conditions that are not met.
         const missing = shown.filter((c) => !c.ok).map(condText).join(" · ");
-        const closest = results.length > 1 ? " (closest of " + results.length + " options)" : "";
+        const closest = results.length > 1 ? " " + T`(closest of ${results.length} options)` : "";
         add("fail", "Subject ECTS", missing + closest, p.ectsNote, detail + closest);
       }
     }
@@ -232,77 +247,77 @@
     // 3. Bachelor progress (partial degree)
     if (prof.finished !== "yes") {
       const total = num(prof.totalEcts) > 0 ? num(prof.totalEcts) : null, done = num(prof.completedEcts);
-      const rule = p.partialMinEcts ? `${p.partialMinEcts} ECTS` : `${p.partialMinPct}% of your credits`;
+      const rule = p.partialMinEcts ? T`${p.partialMinEcts} ECTS` : T`${p.partialMinPct}% of your credits`;
       const need = p.partialMinEcts || (total ? Math.ceil((total * p.partialMinPct) / 100) : null);
-      if (!p.partialMinEcts && !p.partialMinPct) add("info", "Credits completed", "Check the official page for rules on applying before graduation.");
-      else if (done !== null && (done < 0 || (total && done > total))) add("pending", "Credits completed", "Your completed ECTS don't fit your total. Check both numbers.");
-      else if (!need || done === null) add("pending", "Credits completed", `You can apply before graduating with at least ${rule}. Enter your completed ECTS.`);
-      else if (done >= need) add("ok", "Credits completed", `${done}/${total || "?"} ECTS done. ${need} are required when you apply.`);
-      else add("warn", "Credits completed", `${done}/${total || "?"} ECTS done. You need ${need} (${rule}) by the time you apply.`);
+      if (!p.partialMinEcts && !p.partialMinPct) add("info", "Credits completed", T`Check the official page for rules on applying before graduation.`);
+      else if (done !== null && (done < 0 || (total && done > total))) add("pending", "Credits completed", T`Your completed ECTS don't fit your total. Check both numbers.`);
+      else if (!need || done === null) add("pending", "Credits completed", T`You can apply before graduating with at least ${rule}. Enter your completed ECTS.`);
+      else if (done >= need) add("ok", "Credits completed", T`${done}/${total || "?"} ECTS done. ${need} are required when you apply.`);
+      else add("warn", "Credits completed", T`${done}/${total || "?"} ECTS done. You need ${need} (${rule}) by the time you apply.`);
     }
 
     // 4. Grade
     const de = germanGrade(prof);
     if (de === null) add("pending", "Grade", gradeMissingMsg(), p.grade.selection);
-    else if (de > 4) add("fail", "Grade", `Your grade converts to ${de.toFixed(1)}, which is below passing (4.0).`);
+    else if (de > 4) add("fail", "Grade", T`Your grade converts to ${de.toFixed(1)}, which is below passing (4.0).`);
     else {
       // German universities cut the grade after the first decimal (2.46 → 2.4) before comparing.
       const dt = truncGrade(de);
       const g = dt.toFixed(1);
       const m = p.grade.min;
       const minTxt = m == null ? "" : Number.isInteger(Math.round(m * 100) / 10) ? m.toFixed(1) : m.toFixed(2);
-      if (m != null && dt > m + 1e-9) add("fail", "Grade", `Your German grade ≈ ${g}. The minimum is ${minTxt}.`);
+      if (m != null && dt > m + 1e-9) add("fail", "Grade", T`Your German grade ≈ ${g}. The minimum is ${minTxt}.`);
       else if (p.grade.historicalCutoff && dt > p.grade.historicalCutoff + 1e-9)
-        add("warn", "Grade", `Your ${g} is weaker than the lowest admitted grade last time (${p.grade.historicalCutoff.toFixed(1)}).`, `${p.grade.historicalNote} ${p.grade.selection}`);
-      else add("info", "Grade", `Your German grade ≈ ${g}. ${p.grade.selection}${p.grade.historicalNote ? " " + p.grade.historicalNote : ""}`);
+        add("warn", "Grade", T`Your ${g} is weaker than the lowest admitted grade last time (${p.grade.historicalCutoff.toFixed(1)}).`, `${p.grade.historicalNote} ${p.grade.selection}`);
+      else add("info", "Grade", T`Your German grade ≈ ${g}. ${p.grade.selection}${p.grade.historicalNote ? " " + p.grade.historicalNote : ""}`);
     }
     if (p.grade.testNeeded && !p.test.accepted.some((a) => prof.testType !== "none" && a.startsWith(prof.testType)))
-      add("warn", "Score cut-off", `Last year's cut-off for non-EU applicants could not be reached with the grade alone. Plan for ${p.test.accepted.join(" or ")}.`);
+      add("warn", "Score cut-off", T`Last year's cut-off for non-EU applicants could not be reached with the grade alone. Plan for ${p.test.accepted.join(" " + T`or` + " ")}.`);
 
     // 4b. Bonus points in the selection score (not a requirement)
     (p.bonusRules || []).forEach((b) => {
       const conds = b.conds.map(evalCond);
-      if (!hasAnyEcts()) add("info", "Selection bonus", `${b.label}: +${b.points} points if you have ${conds.map((c) => `${c.label} ≥${c.min}`).join(", ")}.`);
-      else if (conds.every((c) => c.ok)) add("ok", "Selection bonus", `You get +${b.points} points for ${b.label}. ${conds.map(condText).join(" · ")}`);
-      else add("info", "Selection bonus", `You miss +${b.points} points for ${b.label}. ${conds.map(condText).join(" · ")}`);
+      if (!hasAnyEcts()) add("info", "Selection bonus", T`${tx(b.label)}: +${b.points} points if you have ${conds.map((c) => `${tx(c.label)} ≥${c.min}`).join(", ")}.`);
+      else if (conds.every((c) => c.ok)) add("ok", "Selection bonus", T`You get +${b.points} points for ${tx(b.label)}. ${conds.map(condText).join(" · ")}`);
+      else add("info", "Selection bonus", T`You miss +${b.points} points for ${tx(b.label)}. ${conds.map(condText).join(" · ")}`);
     });
 
     // 5. English
     const en = p.english;
     const enReq = en.ielts != null || en.toefl != null
       ? `${en.cefr === "English proof" ? "" : en.cefr + ": "}${[en.ielts != null ? "IELTS " + en.ielts.toFixed(1) : "", en.toefl != null ? "TOEFL iBT " + en.toefl : ""].filter(Boolean).join(" / ")}`
-      : `${en.cefr} (see the official page for accepted tests)`;
+      : T`${en.cefr} (see the official page for accepted tests)`;
     const score = num(prof.englishScore);
     const lim = limitsFor("englishScore", prof);
     const badScore = score !== null && !!rangeError("englishScore", prof);
-    if (en.cefr === "none") add("ok", "English", en.note || "No English certificate required for admission.");
-    else if (badScore) add("pending", "English", `Enter a valid score (${lim.min}–${lim.max}).`);
+    if (en.cefr === "none") add("ok", "English", en.note || T`No English certificate required for admission.`);
+    else if (badScore) add("pending", "English", T`Enter a valid score (${lim.min}–${lim.max}).`);
     else if (prof.englishType === "toeflBand") {
       // The 2026 TOEFL band scale (1–6) is aligned with CEFR A1–C2.
       const needIdx = CEFR.indexOf(en.cefr);
-      if (score === null) add("pending", "English", `Enter your TOEFL band score. Required: ${enReq}.`);
-      else if (needIdx < 1) add("info", "English", `TOEFL band ${score}. Check on the official page whether the new band scale is accepted. ${en.note || ""}`);
-      else if (Math.floor(score) >= needIdx) add("ok", "English", `TOEFL band ${score} ≈ ${CEFR[Math.min(6, Math.floor(score))]}, which meets ${en.cefr}. Check that the programme already accepts the new band scale.`);
-      else add("warn", "English", `TOEFL band ${score} ≈ ${CEFR[Math.max(1, Math.floor(score))]}, below the required ${en.cefr}.`);
+      if (score === null) add("pending", "English", T`Enter your TOEFL band score. Required: ${enReq}.`);
+      else if (needIdx < 1) add("info", "English", T`TOEFL band ${score}. Check on the official page whether the new band scale is accepted. ${en.note || ""}`);
+      else if (Math.floor(score) >= needIdx) add("ok", "English", T`TOEFL band ${score} ≈ ${CEFR[Math.min(6, Math.floor(score))]}, which meets ${en.cefr}. Check that the programme already accepts the new band scale.`);
+      else add("warn", "English", T`TOEFL band ${score} ≈ ${CEFR[Math.max(1, Math.floor(score))]}, below the required ${en.cefr}.`);
     } else if (prof.englishType === "ielts" || prof.englishType === "toefl") {
       const min = prof.englishType === "ielts" ? en.ielts : en.toefl;
       const name = prof.englishType === "ielts" ? "IELTS" : "TOEFL";
-      if (score === null) add("pending", "English", `Enter your ${name} score. Required: ${enReq}.`);
-      else if (min == null) add("info", "English", `${name} ${score}. The programme page doesn't state a minimum ${name} score. ${en.note || ""}`);
-      else if (score >= min) add("ok", "English", `${name} ${score} meets the requirement (min. ${min}).`);
-      else add("warn", "English", `${name} ${score} is below the minimum of ${min}. A retake is needed.`);
+      if (score === null) add("pending", "English", T`Enter your ${name} score. Required: ${enReq}.`);
+      else if (min == null) add("info", "English", T`${name} ${score}. The programme page doesn't state a minimum ${name} score. ${en.note || ""}`);
+      else if (score >= min) add("ok", "English", T`${name} ${score} meets the requirement (min. ${min}).`);
+      else add("warn", "English", T`${name} ${score} is below the minimum of ${min}. A retake is needed.`);
     } else if (prof.englishType === "medium") {
-      if (en.englishMedium === "yes") add("ok", "English", "An English-taught bachelor is accepted as proof. You need an official confirmation from your university.");
-      else if (en.englishMedium === "conditional") add("warn", "English", "An English-taught bachelor counts only under conditions.", en.note);
-      else add("warn", "English", `An English-taught bachelor is not accepted as proof here. You need ${enReq}.`, en.note);
-    } else add("warn", "English", `Proof needed: ${enReq}.`);
+      if (en.englishMedium === "yes") add("ok", "English", T`An English-taught bachelor is accepted as proof. You need an official confirmation from your university.`);
+      else if (en.englishMedium === "conditional") add("warn", "English", T`An English-taught bachelor counts only under conditions.`, en.note);
+      else add("warn", "English", T`An English-taught bachelor is not accepted as proof here. You need ${enReq}.`, en.note);
+    } else add("warn", "English", T`Proof needed: ${enReq}.`);
 
     // 6. German
     if (p.german) {
       const have = CEFR.indexOf(prof.german), need = CEFR.indexOf(p.german.cefr);
-      if (have >= need) add("ok", "German", `${p.german.cefr} required. Your level matches.`, p.german.note);
-      else add("fail", "German", `${p.german.cefr} certificate required.`, p.german.note);
-    } else add("ok", "German", "No German required for admission.");
+      if (have >= need) add("ok", "German", T`${p.german.cefr} required. Your level matches.`, p.german.note);
+      else add("fail", "German", T`${p.german.cefr} certificate required.`, p.german.note);
+    } else add("ok", "German", T`No German required for admission.`);
 
     // 7. Aptitude test
     const t = p.test;
@@ -310,31 +325,31 @@
     const accepted = t.accepted.some((a) => a.startsWith(prof.testType));
     if (t.status === "required") {
       // We only know which test the user took, not section scores, so a pass can't be confirmed.
-      if (hasTest && accepted) add("info", "GMAT / GRE", `Required. ${prof.testType} is accepted; compare your scores with the minimums.`, t.note);
-      else add("warn", "GMAT / GRE", `Required: ${t.accepted.join(", ")}.`, t.note);
+      if (hasTest && accepted) add("info", "GMAT / GRE", T`Required. ${prof.testType} is accepted; compare your scores with the minimums.`, t.note);
+      else add("warn", "GMAT / GRE", T`Required: ${t.accepted.join(", ")}.`, t.note);
     } else if (t.status === "optional") {
-      if (hasTest && accepted) add("ok", "GMAT / GRE", `Optional. Your ${prof.testType} will count. ${t.note}`);
-      else if (hasTest) add("info", "GMAT / GRE", `Optional, but ${prof.testType} is not accepted here (only ${t.accepted.join(", ")}). ${t.note}`);
-      else add("info", "GMAT / GRE", `Optional (${t.accepted.join(", ")}). ${t.note}`);
+      if (hasTest && accepted) add("ok", "GMAT / GRE", T`Optional. Your ${prof.testType} will count. ${t.note}`);
+      else if (hasTest) add("info", "GMAT / GRE", T`Optional, but ${prof.testType} is not accepted here (only ${t.accepted.join(", ")}). ${t.note}`);
+      else add("info", "GMAT / GRE", T`Optional (${t.accepted.join(", ")}). ${t.note}`);
     } else if (t.status === "conditional") {
       add("info", "GMAT / GRE", t.note);
-    } else add("ok", "GMAT / GRE", "Not needed.", t.note && !/^GMAT\/GRE not mentioned\.?$/i.test(t.note) ? t.note : "");
+    } else add("ok", "GMAT / GRE", T`Not needed.`, t.note && !/^GMAT\/GRE not mentioned\.?$/i.test(t.note) ? t.note : "");
 
     // 8. Tuition
     const fee = tuitionFor(p);
-    if (fee > 0) add("info", "Tuition", `${fmtEuro(fee)} per semester${p.fees.tuitionAll ? "" : " for non-EU students"} (about ${fmtEuro(fee * (p.semesters || 4))} in total).`, p.fees.tuitionNote);
+    if (fee > 0) add("info", "Tuition", (p.fees.tuitionAll ? T`${fmtEuro(fee)} per semester (about ${fmtEuro(fee * (p.semesters || 4))} in total).` : T`${fmtEuro(fee)} per semester for non-EU students (about ${fmtEuro(fee * (p.semesters || 4))} in total).`), p.fees.tuitionNote);
 
     // 9. Deadline
     const a = appFor(p);
     const left = daysUntil(a.deadline);
-    if (left < 0) add("fail", "Deadline", `The deadline (${fmtDate(a.deadline)}) has passed for this cycle.`);
+    if (left < 0) add("fail", "Deadline", T`The deadline (${fmtDate(a.deadline)}) has passed for this cycle.`);
     if (a.vpd) {
       const weeks = a.vpdWeeks || 8;
       const vpdBy = addDays(a.deadline, -7 * weeks);
       const vLeft = daysUntil(vpdBy);
       if (left >= 0) {
-        if (vLeft < 0) add("warn", "VPD (uni-assist)", `A VPD takes about ${weeks} weeks. The safe date to request it (${fmtDate(vpdBy)}) has passed, so request it immediately.`);
-        else add("info", "VPD (uni-assist)", `Request your VPD from uni-assist by ${fmtDate(vpdBy)} (about ${weeks} weeks before the deadline).`);
+        if (vLeft < 0) add("warn", "VPD (uni-assist)", T`A VPD takes about ${weeks} weeks. The safe date to request it (${fmtDate(vpdBy)}) has passed, so request it immediately.`);
+        else add("info", "VPD (uni-assist)", T`Request your VPD from uni-assist by ${fmtDate(vpdBy)} (about ${weeks} weeks before the deadline).`);
       }
     }
 
@@ -345,20 +360,20 @@
 
   function gap(alt) { return alt.reduce((s, c) => s + (c.isGrade ? (c.ok ? 0 : 10) : Math.max(0, c.min - c.have)), 0); }
   function describeCond(c) {
-    if (c.grade != null) return `${c.label} (≤ ${c.grade.toFixed(1)})`;
-    if (c.minPctOfTotal) return `${c.label} ≥ ${c.minPctOfTotal}% of your total ECTS`;
-    return `${c.label} ≥${c.min}`;
+    if (c.grade != null) return `${tx(c.label)} (≤ ${c.grade.toFixed(1)})`;
+    if (c.minPctOfTotal) return T`${tx(c.label)} ≥ ${c.minPctOfTotal}% of your total ECTS`;
+    return `${tx(c.label)} ≥${c.min}`;
   }
   function describeRules(rules) {
-    return rules.map((alt) => alt.map(describeCond).join(", ")).join(" OR ");
+    return rules.map((alt) => alt.map(describeCond).join(", ")).join(" " + T`OR` + " ");
   }
 
   // ---------- rendering ----------
   function renderMeta() {
     const pub = PROGRAMS.filter((p) => !p.private), priv = PROGRAMS.filter((p) => p.private);
     const schools = (list) => new Set(list.map((p) => p.university)).size;
-    const privTxt = priv.length ? ` (+${priv.length} at ${schools(priv)} private schools)` : "";
-    $("#meta").textContent = `${pub.length} programmes at ${schools(pub)} public schools${privTxt} · ${META.cycle || ""} · updated ${fmtDate(META.lastUpdated || "2026-01-01")}`;
+    const privTxt = priv.length ? " " + T`(+${priv.length} at ${schools(priv)} private schools)` : "";
+    $("#meta").textContent = T`${pub.length} programmes at ${schools(pub)} public schools${privTxt} · ${tx(META.cycle || "")} · updated ${fmtDate(META.lastUpdated || "2026-01-01")}`;
   }
 
   function renderGradeOut() {
@@ -367,8 +382,8 @@
     if (state.profile.gradeSource === "vpd") {
       el.classList.add("show");
       el.innerHTML = de === null
-        ? "Enter the grade from your VPD (between 1.0 and 4.0)."
-        : `Using your uni-assist grade <strong>${truncGrade(de).toFixed(1)}</strong> <span class="muted">(1.0 is best)</span>`;
+        ? T`Enter the grade from your VPD (between 1.0 and 4.0).`
+        : T`Using your uni-assist grade <strong>${truncGrade(de).toFixed(1)}</strong> <span class="muted">(1.0 is best)</span>`;
       return;
     }
     if (de === null) {
@@ -379,13 +394,13 @@
     }
     if (state.profile.gradeScale === "de") {
       el.classList.add("show");
-      el.innerHTML = `German grade <strong>${truncGrade(de).toFixed(1)}</strong>`;
+      el.innerHTML = T`German grade <strong>${truncGrade(de).toFixed(1)}</strong>`;
       return;
     }
     el.classList.add("show");
     el.innerHTML = de > 4
-      ? "This grade is below the minimum passing grade."
-      : `German grade ≈ <strong>${truncGrade(de).toFixed(1)}</strong><br/><span class="muted">Calculated ${de.toFixed(2)}; universities cut it after the first decimal. 1.0 is best.</span>`;
+      ? T`This grade is below the minimum passing grade.`
+      : T`German grade ≈ <strong>${truncGrade(de).toFixed(1)}</strong><br/><span class="muted">Calculated ${de.toFixed(2)}; universities cut it after the first decimal. 1.0 is best.</span>`;
   }
 
   /**
@@ -396,24 +411,24 @@
     const total = num(p.totalEcts);
     const maxEcts = total > 0 && total <= MAX_ECTS ? total : MAX_ECTS;
     if (key === "englishScore") return {
-      ielts: { min: 0, max: 9, dec: 1, half: true, name: "IELTS bands" },
-      toefl: { min: 0, max: 120, dec: 0, name: "TOEFL iBT scores" },
-      toeflBand: { min: 1, max: 6, dec: 1, half: true, name: "TOEFL iBT bands" },
+      ielts: { min: 0, max: 9, dec: 1, half: true, name: T`IELTS bands` },
+      toefl: { min: 0, max: 120, dec: 0, name: T`TOEFL iBT scores` },
+      toeflBand: { min: 1, max: 6, dec: 1, half: true, name: T`TOEFL iBT bands` },
     }[p.englishType] || null;
     if (key === "testScore") return {
-      GMAT: { min: 200, max: 805, dec: 0, name: "GMAT total scores" },
-      GRE: { min: 260, max: 340, dec: 0, name: "GRE total scores (verbal + quant)" },
-      GTEBS: { min: 70, max: 130, dec: 0, name: "GTEBS test values" },
+      GMAT: { min: 200, max: 805, dec: 0, name: T`GMAT total scores` },
+      GRE: { min: 260, max: 340, dec: 0, name: T`GRE total scores (verbal + quant)` },
+      GTEBS: { min: 70, max: 130, dec: 0, name: T`GTEBS test values` },
     }[p.testType] || null;
-    if (key === "vpdGrade") return { min: 1, max: 4, dec: 1, fix: 1, spin: 0.1, name: "VPD grades" };
+    if (key === "vpdGrade") return { min: 1, max: 4, dec: 1, fix: 1, spin: 0.1, name: T`VPD grades` };
     if (key === "grade" || key === "gradeMin") return {
-      tr4: { min: 0, max: 4, dec: 2, fix: 2, spin: 0.01, name: "Grades on the 4.00 scale" },
-      100: { min: 0, max: 100, dec: 2, spin: 1, name: "Grades on the 100-point scale" },
-      de: { min: 1, max: 4, dec: 2, fix: 1, spin: 0.1, name: "Passing German grades" },
+      tr4: { min: 0, max: 4, dec: 2, fix: 2, spin: 0.01, name: T`Grades on the 4.00 scale` },
+      100: { min: 0, max: 100, dec: 2, spin: 1, name: T`Grades on the 100-point scale` },
+      de: { min: 1, max: 4, dec: 2, fix: 1, spin: 0.1, name: T`Passing German grades` },
     }[p.gradeScale] || null;
-    if (key === "totalEcts") return { min: 1, max: MAX_ECTS, dec: 1, name: "Bachelor credits" };
-    if (key === "completedEcts") return { min: 0, max: maxEcts, dec: 1, name: "Completed credits", over: total > 0 && total <= MAX_ECTS ? `Can't be more than your total ECTS (${total}).` : "" };
-    if (key.startsWith("ects.")) return { min: 0, max: maxEcts, dec: 1, name: "Subject credits", over: total > 0 && total <= MAX_ECTS ? `Can't be more than your total ECTS (${total}).` : "" };
+    if (key === "totalEcts") return { min: 1, max: MAX_ECTS, dec: 1, name: T`Bachelor credits` };
+    if (key === "completedEcts") return { min: 0, max: maxEcts, dec: 1, name: T`Completed credits`, over: total > 0 && total <= MAX_ECTS ? T`Can't be more than your total ECTS (${total}).` : "" };
+    if (key.startsWith("ects.")) return { min: 0, max: maxEcts, dec: 1, name: T`Subject credits`, over: total > 0 && total <= MAX_ECTS ? T`Can't be more than your total ECTS (${total}).` : "" };
     return null;
   }
   const MAX_ECTS = 360; // longest bachelor-level programmes (e.g. medicine) have 360 ECTS
@@ -424,11 +439,11 @@
     const L = limitsFor(key);
     const v = num(raw);
     if (!L || v === null) return "";
-    if (v < 0) return "Negative numbers aren't possible here.";
-    if (v > L.max) return L.over || `${L.name} go up to ${fmtLimit(L, L.max)}.`;
+    if (v < 0) return T`Negative numbers aren't possible here.`;
+    if (v > L.max) return L.over || T`${L.name} go up to ${fmtLimit(L, L.max)}.`;
     const decimals = (String(raw).split(".")[1] || "").length;
-    if (decimals > L.dec) return L.dec === 0 ? `${L.name} are whole numbers.` : `Use at most ${L.dec} decimal${L.dec > 1 ? "s" : ""}.`;
-    if (L.half && !Number.isInteger(v * 2)) return `${L.name} go in steps of 0.5.`;
+    if (decimals > L.dec) return L.dec === 0 ? T`${L.name} are whole numbers.` : L.dec > 1 ? T`Use at most ${L.dec} decimals.` : T`Use at most 1 decimal.`;
+    if (L.half && !Number.isInteger(v * 2)) return T`${L.name} go in steps of 0.5.`;
     return "";
   }
 
@@ -437,9 +452,9 @@
     const L = limitsFor(key, p);
     const v = num(p[key]);
     if (!L || v === null) return "";
-    if (v < L.min || v > L.max) return `${L.name} go from ${fmtLimit(L, L.min)} to ${fmtLimit(L, L.max)}.`;
-    if (L.half && !Number.isInteger(v * 2)) return `${L.name} go in steps of 0.5.`;
-    if (key === "testScore" && p.testType === "GMAT" && v % 5 !== 0) return "GMAT totals end in 0 (classic exam, 200–800) or 5 (Focus Edition, 205–805).";
+    if (v < L.min || v > L.max) return T`${L.name} go from ${fmtLimit(L, L.min)} to ${fmtLimit(L, L.max)}.`;
+    if (L.half && !Number.isInteger(v * 2)) return T`${L.name} go in steps of 0.5.`;
+    if (key === "testScore" && p.testType === "GMAT" && v % 5 !== 0) return T`GMAT totals end in 0 (classic exam, 200–800) or 5 (Focus Edition, 205–805).`;
     return "";
   }
   const englishScoreError = () => rangeError("englishScore");
@@ -478,9 +493,9 @@
     });
     const tot = num(p.totalEcts), done = num(p.completedEcts);
     $("#credits-err").textContent =
-      tot !== null && tot <= 0 ? "Total ECTS must be more than 0." :
-      done !== null && done < 0 ? "Completed ECTS can't be negative." :
-      tot && done !== null && done > tot ? `Completed ECTS can't be more than your total (${tot}).` : "";
+      tot !== null && tot <= 0 ? T`Total ECTS must be more than 0.` :
+      done !== null && done < 0 ? T`Completed ECTS can't be negative.` :
+      tot && done !== null && done > tot ? T`Completed ECTS can't be more than your total (${tot}).` : "";
     const vpd = p.gradeSource === "vpd";
     $(".vpd-wrap").hidden = !vpd;
     $(".calc-wrap").hidden = vpd;
@@ -489,23 +504,23 @@
     const acc = ectsOf("accounting"), bus = ectsOf("business");
     const total = num(p.totalEcts) || 0;
     const warns = [];
-    if (Object.keys(CAT_LABELS).some((c) => (num(p["ects." + c]) || 0) < 0)) warns.push("negative numbers count as 0");
-    if (acc > bus) warns.push(`accounting/finance/tax (${acc}) can't be more than business (${bus})`);
-    if (total && sum > total) warns.push(`more than your total bachelor ECTS (${total})`);
+    if (Object.keys(CAT_LABELS).some((c) => (num(p["ects." + c]) || 0) < 0)) warns.push(T`negative numbers count as 0`);
+    if (acc > bus) warns.push(T`accounting/finance/tax (${acc}) can't be more than business (${bus})`);
+    if (total && sum > total) warns.push(T`more than your total bachelor ECTS (${total})`);
     $("#ects-total").innerHTML = sum || warns.length
-      ? `Subject credits entered: <strong>${sum}</strong> ECTS${warns.length ? ` <span class="warn-text">· ${esc(warns.join("; "))}</span>` : ""}`
+      ? T`Subject credits entered: <strong>${sum}</strong> ECTS` + (warns.length ? ` <span class="warn-text">· ${esc(warns.join("; "))}</span>` : "")
       : "";
     $(".completed-wrap").style.display = p.finished === "yes" ? "none" : "";
     const showEn = p.englishType === "ielts" || p.englishType === "toefl" || p.englishType === "toeflBand";
     $(".english-score-wrap").style.visibility = showEn ? "visible" : "hidden";
     $(".test-score-wrap").style.visibility = p.testType !== "none" ? "visible" : "hidden";
     $("#grade-min-hint").textContent = p.gradeScale === "100"
-      ? "From your Diploma Supplement (4.2). Usually 50 or 60 on the 100-point scale."
-      : "From your Diploma Supplement (4.2). Usually 2.00 on the 4.00 scale.";
+      ? T`From your Diploma Supplement (4.2). Usually 50 or 60 on the 100-point scale.`
+      : T`From your Diploma Supplement (4.2). Usually 2.00 on the 4.00 scale.`;
     const gradeInput = $('[data-key="grade"]');
-    gradeInput.placeholder = p.gradeScale === "tr4" ? "e.g. 3.20" : p.gradeScale === "100" ? "e.g. 78" : "e.g. 2.3";
-    $('[data-key="englishScore"]').placeholder = { ielts: "0–9, e.g. 6.5", toefl: "0–120, e.g. 90", toeflBand: "1–6, e.g. 4.5" }[p.englishType] || "";
-    $('[data-key="testScore"]').placeholder = { GMAT: "200–805, e.g. 605", GRE: "260–340, e.g. 315", GTEBS: "70–130, e.g. 105" }[p.testType] || "";
+    gradeInput.placeholder = p.gradeScale === "tr4" ? T`e.g. 3.20` : p.gradeScale === "100" ? T`e.g. 78` : T`e.g. 2.3`;
+    $('[data-key="englishScore"]').placeholder = { ielts: T`0–9, e.g. 6.5`, toefl: T`0–120, e.g. 90`, toeflBand: T`1–6, e.g. 4.5` }[p.englishType] || "";
+    $('[data-key="testScore"]').placeholder = { GMAT: T`200–805, e.g. 605`, GRE: T`260–340, e.g. 315`, GTEBS: T`70–130, e.g. 105` }[p.testType] || "";
   }
 
   function filtered() {
@@ -548,9 +563,9 @@
     const prof = state.profile;
     if (!hasAnyEcts() || germanGrade(prof) === null) return [];
     const scenarios = [];
-    if (prof.englishType === "none") scenarios.push({ text: "An English certificate (IELTS 7.0)", patch: { englishType: "ielts", englishScore: "7" } });
-    if (prof.testType === "none") scenarios.push({ text: "A GMAT score", patch: { testType: "GMAT" } });
-    if (CEFR.indexOf(prof.german) < CEFR.indexOf("C1")) scenarios.push({ text: "German C1 (DSH-2 / TestDaF 4×4)", patch: { german: "C1" } });
+    if (prof.englishType === "none") scenarios.push({ text: T`An English certificate (IELTS 7.0)`, patch: { englishType: "ielts", englishScore: "7" } });
+    if (prof.testType === "none") scenarios.push({ text: T`A GMAT score`, patch: { testType: "GMAT" } });
+    if (CEFR.indexOf(prof.german) < CEFR.indexOf("C1")) scenarios.push({ text: T`German C1 (DSH-2 / TestDaF 4×4)`, patch: { german: "C1" } });
     const open = all.filter(({ ev }) => ev.status !== "eligible");
     const saved = state.profile;
     const res = scenarios.map((s) => {
@@ -595,24 +610,26 @@
       if (l) (groups[l.group] = groups[l.group] || { ...l, n: 0 }).n++;
     });
     Object.values(groups).filter((g) => g.n > g.max).forEach((g) =>
-      warnings.push(`${g.label}: you chose ${g.n} programmes, but only ${g.max} application${g.max === 1 ? " is" : "s are"} allowed per round.`));
-    const count = (n) => `${n} programme${n === 1 ? "" : "s"}`;
+      warnings.push(g.max === 1
+        ? T`${g.label}: you chose ${g.n} programmes, but only 1 application is allowed per round.`
+        : T`${g.label}: you chose ${g.n} programmes, but only ${g.max} applications are allowed per round.`));
+    const count = (n) => (n === 1 ? T`1 programme` : T`${n} programmes`);
     const notMet = items.filter(({ ev }) => ev.status === "no").length;
-    if (notMet) warnings.push(`${count(notMet)}: a hard requirement is not met yet. See the card${notMet === 1 ? "" : "s"} below.`);
+    if (notMet) warnings.push(T`${count(notMet)}: a hard requirement is not met yet. See the cards below.`);
     const closed = items.length - open.length;
-    if (closed) warnings.push(`${count(closed)}: the application window has closed for this intake.`);
-    if (route.unclear.length) warnings.push(`${[...new Set(route.unclear.map((p) => p.university))].join(", ")}: the pages do not say clearly whether uni-assist is used. If it is, add €${UA_NEXT} per programme.`);
-    if (firstVpd && daysUntil(firstVpd.date) < 0) warnings.push(`The safe date to request a VPD for ${firstVpd.p.university} has passed. Request it now.`);
+    if (closed) warnings.push(T`${count(closed)}: the application window has closed for this intake.`);
+    if (route.unclear.length) warnings.push(T`${[...new Set(route.unclear.map((p) => p.university))].join(", ")}: the pages do not say clearly whether uni-assist is used. If it is, add ${fmtEuro(UA_NEXT)} per programme.`);
+    if (firstVpd && daysUntil(firstVpd.date) < 0) warnings.push(T`The safe date to request a VPD for ${firstVpd.p.university} has passed. Request it now.`);
 
     return {
       n: items.length, unis: new Set(items.map(({ p }) => p.university)).size,
       uaChoices, uaFee, schoolFee, waivable: schoolFees.some((f) => f.note),
       firstDeadline, firstVpd, warnings,
       routes: [
-        [route.vpd.length, `VPD from uni-assist first (${vpdUnis.size} universit${vpdUnis.size === 1 ? "y" : "ies"}), then the university's own portal`],
-        [route.apply.length, "application through uni-assist"],
-        [route.free.length, "uni-assist portal, no fee for you"],
-        [route[""].length + route.unclear.length, "the university's own portal"],
+        [route.vpd.length, vpdUnis.size === 1 ? T`VPD from uni-assist first (1 university), then the university's own portal` : T`VPD from uni-assist first (${vpdUnis.size} universities), then the university's own portal`],
+        [route.apply.length, T`application through uni-assist`],
+        [route.free.length, T`uni-assist portal, no fee for you`],
+        [route[""].length + route.unclear.length, T`the university's own portal`],
       ].filter(([n]) => n),
     };
   }
@@ -620,20 +637,20 @@
   function planHtml(items) {
     const pl = applicationPlan(items);
     const total = pl.uaFee + pl.schoolFee;
-    const feeParts = [pl.uaFee ? `uni-assist ${fmtEuro(pl.uaFee)}` : "", pl.schoolFee ? `school fees ${fmtEuro(pl.schoolFee)}` : ""].filter(Boolean);
-    const when = (d) => { const n = daysUntil(d.date); return n < 0 ? "date has passed" : n === 0 ? "today" : `in ${days(n)}`; };
+    const feeParts = [pl.uaFee ? `uni-assist ${fmtEuro(pl.uaFee)}` : "", pl.schoolFee ? T`school fees ${fmtEuro(pl.schoolFee)}` : ""].filter(Boolean);
+    const when = (d) => { const n = daysUntil(d.date); return n < 0 ? T`date has passed` : n === 0 ? T`today` : T`in ${days(n)}`; };
     const cell = (label, value, small) => `<div class="plan-cell"><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(small)}</small></div>`;
     return `
-<section class="plan" aria-label="Your application plan">
+<section class="plan" aria-label="${T`Your application plan`}">
   <div class="plan-grid">
-    ${cell("Applications", String(pl.n), `at ${pl.unis} universit${pl.unis === 1 ? "y" : "ies"}`)}
-    ${cell("Fees to apply", total ? fmtEuro(total) : "None", feeParts.join(" + ") || "no application fees found")}
-    ${pl.firstVpd ? cell("Request VPD by", fmtDate(pl.firstVpd.date), `${when(pl.firstVpd)} · ${pl.firstVpd.p.university}`) : ""}
-    ${pl.firstDeadline ? cell("First deadline", fmtDate(pl.firstDeadline.date), `${when(pl.firstDeadline)} · ${pl.firstDeadline.p.university}`) : ""}
+    ${cell(T`Applications`, String(pl.n), pl.unis === 1 ? T`at 1 university` : T`at ${pl.unis} universities`)}
+    ${cell(T`Fees to apply`, total ? fmtEuro(total) : T`None`, feeParts.join(" + ") || T`no application fees found`)}
+    ${pl.firstVpd ? cell(T`Request VPD by`, fmtDate(pl.firstVpd.date), `${when(pl.firstVpd)} · ${pl.firstVpd.p.university}`) : ""}
+    ${pl.firstDeadline ? cell(T`First deadline`, fmtDate(pl.firstDeadline.date), `${when(pl.firstDeadline)} · ${pl.firstDeadline.p.university}`) : ""}
   </div>
   <ul class="plan-routes">${pl.routes.map(([n, text]) => `<li><strong>${n} ×</strong> ${esc(text)}</li>`).join("")}</ul>
   ${pl.warnings.length ? `<ul class="plan-warn">${pl.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
-  <p class="plan-note">${pl.uaChoices ? `uni-assist charges €${UA_FIRST} for the first choice in a semester and €${UA_NEXT} for each further one; one VPD per university is assumed. ` : ""}${pl.waivable ? "Some school fees can be waived (see the card). " : ""}Tuition, the semester contribution, test and translation costs are not included. You create the accounts, pay and submit yourself.</p>
+  <p class="plan-note">${pl.uaChoices ? T`uni-assist charges ${fmtEuro(UA_FIRST)} for the first choice in a semester and ${fmtEuro(UA_NEXT)} for each further one; one VPD per university is assumed.` + " " : ""}${pl.waivable ? T`Some school fees can be waived (see the card).` + " " : ""}${T`Tuition, the semester contribution, test and translation costs are not included. You create the accounts, pay and submit yourself.`}</p>
 </section>`;
   }
 
@@ -643,7 +660,7 @@
     const all = everything.filter(({ p }) => !skippedIds.has(p.id));
     const hints = unlockHints(all);
     $("#unlock").innerHTML = hints.length
-      ? `<strong>Biggest next step:</strong> ` + hints.map((h) => `${esc(h.text)} would make <strong>${h.n}</strong> more programme${h.n === 1 ? "" : "s"} eligible`).join(". ") + "."
+      ? T`<strong>Biggest next step:</strong>` + " " + hints.map((h) => (h.n === 1 ? T`${esc(h.text)} would make <strong>1</strong> more programme eligible` : T`${esc(h.text)} would make <strong>${h.n}</strong> more programmes eligible`)).join(". ") + "."
       : "";
     const counts = { eligible: 0, action: 0, incomplete: 0, no: 0 };
     all.forEach(({ ev }) => counts[ev.status]++);
@@ -668,8 +685,8 @@
     const tab = (k, label) => `<button type="button" role="tab" id="tab-${k}" aria-controls="list" class="status-tab ${k}" data-status="${k}" aria-selected="${k === sel}" tabindex="${k === sel ? 0 : -1}" ${counts[k] ? "" : "disabled"}>${esc(label)}<span class="st-count">${counts[k]}</span></button>`;
     $("#status-tabs").innerHTML =
       STATUS_ORDER.filter((k) => k !== "incomplete" || counts.incomplete).map((k) => tab(k, STATUS[k].tab)).join("") +
-      `<span class="tab-sep" aria-hidden="true"></span>` + tab("saved", "✓ My applications") +
-      (counts.skipped ? tab("skipped", "✕ Skipped") : "");
+      `<span class="tab-sep" aria-hidden="true"></span>` + tab("saved", T`✓ My applications`) +
+      (counts.skipped ? tab("skipped", T`✕ Skipped`) : "");
     $("#tab-hint").textContent = sel ? TAB_HINTS[sel] : "";
     if (sel) $("#list").setAttribute("aria-labelledby", "tab-" + sel);
     // These two tabs are always sorted by deadline, so the sort menu would do nothing there.
@@ -681,8 +698,8 @@
       // Skipping the last matching programme must not look like a filter problem.
       const hidden = everything.length - all.length;
       $("#list").innerHTML = hidden
-        ? `<div class="empty">You skipped every programme that matches these filters.<br/>Open "✕ Skipped" to restore one.</div>`
-        : `<div class="empty">No programmes match these filters.<br/><button type="button" class="link-btn" data-action="clear-filters">Clear all filters</button></div>`;
+        ? `<div class="empty">${T`You skipped every programme that matches these filters.<br/>Open "✕ Skipped" to restore one.`}</div>`
+        : `<div class="empty">${T`No programmes match these filters.`}<br/><button type="button" class="link-btn" data-action="clear-filters">${T`Clear all filters`}</button></div>`;
       return;
     }
     $("#list").innerHTML = (sel === "saved" ? planHtml(saved) : "") + items.map(({ p, ev }) => card(p, ev, own)).join("");
@@ -708,33 +725,33 @@
     const appFee = p.fees.application && !(p.fees.application.nonEUOnly && state.profile.citizenship === "eu") ? p.fees.application : null;
     const a = appFor(p);
     // Window text for the details view: "approx. 1 May 2027 – 15 Jul 2027".
-    const winText = (w) => `${w.opens ? `${w.opensApprox ? "approx. " : ""}${fmtDate(w.opens)} – ` : "until "}${fmtDate(w.deadline)}`;
+    const winText = (w) => (w.opens ? `${w.opensApprox ? T`approx.` + " " : ""}${fmtDate(w.opens)} – ${fmtDate(w.deadline)}` : T`until ${fmtDate(w.deadline)}`);
     const otherWin = p.application.eu
-      ? (a.isEu ? `Non-EU applicants: ${winText(p.application)}.` : `EU/EEA citizens: ${winText({ ...p.application, ...p.application.eu })}.`)
+      ? (a.isEu ? T`Non-EU applicants: ${winText(p.application)}.` : T`EU/EEA citizens: ${winText({ ...p.application, ...p.application.eu })}.`)
       : "";
     const left = daysUntil(a.deadline);
     // Application window: "1 Apr – 15 May 2027" plus where we are in it today.
     const toOpen = a.opens ? daysUntil(a.opens) : null;
     const soon = left >= 0 && left <= 45 && (toOpen === null || toOpen <= 0);
     const winStatus =
-      left < 0 ? "Closed" :
-      toOpen !== null && toOpen > 0 ? `Opens in ${days(toOpen)}${a.opensApprox ? " (approx.)" : ""}` :
-      left === 0 ? (toOpen !== null ? "Open now · closes today" : "Closes today") :
-      toOpen !== null ? `Open now · closes in ${days(left)}` :
-      `Closes in ${days(left)}`;
+      left < 0 ? T`Closed` :
+      toOpen !== null && toOpen > 0 ? T`Opens in ${days(toOpen)}` + (a.opensApprox ? " " + T`(approx.)` : "") :
+      left === 0 ? (toOpen !== null ? T`Open now · closes today` : T`Closes today`) :
+      toOpen !== null ? T`Open now · closes in ${days(left)}` :
+      T`Closes in ${days(left)}`;
     const sameYear = a.opens && a.opens.slice(0, 4) === a.deadline.slice(0, 4);
     const opensTxt = a.opens
-      ? (a.opensApprox ? "~" : "") + (sameYear ? parseDate(a.opens).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : fmtDate(a.opens))
+      ? (a.opensApprox ? "~" : "") + (sameYear ? parseDate(a.opens).toLocaleDateString(DATE_LOCALE, { day: "numeric", month: "short" }) : fmtDate(a.opens))
       : "";
     const fee = tuitionFor(p);
     const icons = { ok: "✓", warn: "!", fail: "✕", info: "i", pending: "…" };
-    const lang = p.languageKey === "German/English" ? "German & English" : p.languageKey;
-    const meta = [p.private ? "Private" : "", p.institutionType === "applied" ? "Applied sciences" : "", p.degree, lang, p.intake, fee > 0 ? `${fmtEuro(fee)} per semester` : "No tuition"].filter(Boolean);
+    const lang = p.languageKey === "German/English" ? T`German & English` : tx(p.languageKey);
+    const meta = [p.private ? T`Private` : "", p.institutionType === "applied" ? T`Applied sciences` : "", p.degree, lang, tx(p.intake), fee > 0 ? T`${fmtEuro(fee)} per semester` : T`No tuition`].filter(Boolean);
     // On the card, show only what still needs attention; everything else sits under "details".
     // Missing profile inputs are the same on every card, so they collapse into one short line.
     const todo = ev.checks.filter((c) => c.s === "fail" || c.s === "warn");
     const pending = ev.checks.filter((c) => c.s === "pending");
-    if (pending.length) todo.push({ s: "pending", label: "Add to your profile:", detail: pending.map((c) => c.label).join(", ") });
+    if (pending.length) todo.push({ s: "pending", label: T`Add to your profile:`, detail: pending.map((c) => c.label).join(", ") });
     const details = (c) => `${c.full || c.detail}${c.more ? " " + c.more : ""}`;
 
     return `
@@ -748,62 +765,62 @@
     </div>
     <div class="deadline${soon ? " soon" : ""}">
       <div class="decide">
-        <button type="button" class="save-btn" data-id="${esc(p.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "Remove from" : "Add to"} my applications: ${esc(p.name)}">${isSaved ? "✓ Applying" : "✓ Apply"}</button>
-        <button type="button" class="skip-btn" data-id="${esc(p.id)}" aria-pressed="${isSkipped}" aria-label="${isSkipped ? "Restore" : "Skip"}: ${esc(p.name)}">${isSkipped ? "↩ Restore" : "✕ Skip"}</button>
+        <button type="button" class="save-btn" data-id="${esc(p.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? T`Remove from my applications: ${esc(p.name)}` : T`Add to my applications: ${esc(p.name)}`}">${isSaved ? T`✓ Applying` : T`✓ Apply`}</button>
+        <button type="button" class="skip-btn" data-id="${esc(p.id)}" aria-pressed="${isSkipped}" aria-label="${isSkipped ? T`Restore: ${esc(p.name)}` : T`Skip: ${esc(p.name)}`}">${isSkipped ? T`↩ Restore` : T`✕ Skip`}</button>
       </div>
-      <span>${a.opens ? "Application" : "Deadline"}${a.isEu ? " · EU/EEA" : ""}</span>
+      <span>${a.opens ? T`Application` : T`Deadline`}${a.isEu ? " · " + T`EU/EEA` : ""}</span>
       <strong>${a.opens ? `${esc(opensTxt)} – ` : ""}${fmtDate(a.deadline)}</strong>
       <small>${esc(winStatus)}</small>
     </div>
   </div>
-  ${p.notice && p.notice.type === "warning" ? `<p class="notice"><strong>Note:</strong> ${esc(p.notice.text)}</p>` : ""}
+  ${p.notice && p.notice.type === "warning" ? `<p class="notice"><strong>${T`Note:`}</strong> ${esc(p.notice.text)}</p>` : ""}
   ${todo.length
     ? `<div class="todo"><ul>${todo.map((c) => `<li class="${c.s}"><strong>${esc(c.label)}</strong>${esc(c.detail)}</li>`).join("")}</ul></div>`
-    : `<p class="allset">✓ You meet every requirement we can check.</p>`}
+    : `<p class="allset">${T`✓ You meet every requirement we can check.`}</p>`}
 
   <details class="more">
-    <summary>Details and how to apply</summary>
+    <summary>${T`Details and how to apply`}</summary>
     <div class="more-body">
-    <h4>Your requirements check</h4>
+    <h4>${T`Your requirements check`}</h4>
     <ul class="checks">
       ${ev.checks.map((c) => `<li class="check ${c.s}"><span class="ic" aria-hidden="true">${icons[c.s]}</span><span><span class="lbl">${esc(c.label)}:</span> ${esc(details(c))}</span></li>`).join("")}
     </ul>
     ${p.notice && p.notice.type !== "warning" ? `<p class="notice">${esc(p.notice.text)}</p>` : ""}
     <div class="more-grid">
       <div>
-        <h4>How to apply</h4>
+        <h4>${T`How to apply`}</h4>
         <p>${sentence(a.route)}</p>
         ${a.note ? `<p>${sentence(a.note)}</p>` : ""}
-        <p><strong>Your window${a.isEu ? " (EU/EEA citizens)" : p.application.eu ? " (non-EU)" : ""}:</strong> ${winText(a)}</p>
+        <p><strong>${T`Your window`}${a.isEu ? " " + T`(EU/EEA citizens)` : p.application.eu ? " " + T`(non-EU)` : ""}:</strong> ${winText(a)}</p>
         ${otherWin ? `<p class="muted">${esc(otherWin)}</p>` : ""}
-        <h4 style="margin-top:14px">Fees</h4>
-        <p><strong>Tuition:</strong> ${p.fees.tuitionAll
-          ? `${fmtEuro(p.fees.tuitionAll)} per semester for everyone, EU citizens included.`
+        <h4 style="margin-top:14px">${T`Fees`}</h4>
+        <p><strong>${T`Tuition:`}</strong> ${p.fees.tuitionAll
+          ? T`${fmtEuro(p.fees.tuitionAll)} per semester for everyone, EU citizens included.`
           : state.profile.citizenship === "eu"
-            ? `none for EU/EEA citizens${p.fees.tuitionNonEU ? ` (non-EU: ${fmtEuro(p.fees.tuitionNonEU)} per semester)` : ""}.`
-            : p.fees.tuitionNonEU ? `${fmtEuro(p.fees.tuitionNonEU)} per semester for non-EU students.` : "none."}</p>
-        <p><strong>Semester contribution</strong> (everyone pays it): ${sentence(p.fees.semester)}</p>
+            ? T`none for EU/EEA citizens` + (p.fees.tuitionNonEU ? " " + T`(non-EU: ${fmtEuro(p.fees.tuitionNonEU)} per semester)` : "") + "."
+            : p.fees.tuitionNonEU ? T`${fmtEuro(p.fees.tuitionNonEU)} per semester for non-EU students.` : T`none.`}</p>
+        <p>${T`<strong>Semester contribution</strong> (everyone pays it):`} ${sentence(p.fees.semester)}</p>
         ${p.fees.tuitionNote ? `<p>${sentence(p.fees.tuitionNote)}</p>` : ""}
-        ${appFee ? `<p><strong>Application fee:</strong> ${fmtEuro(appFee.amount)}${p.fees.application.nonEUOnly ? " for non-EU applicants" : ""}.${appFee.note ? " " + esc(appFee.note) : ""}</p>` : ""}
+        ${appFee ? `<p><strong>${T`Application fee:`}</strong> ${appFee.nonEUOnly ? T`${fmtEuro(appFee.amount)} for non-EU applicants` : fmtEuro(appFee.amount)}.${appFee.note ? " " + esc(tx(appFee.note)) : ""}</p>` : ""}
         ${p.fees.other ? `<p>${sentence(p.fees.other)}</p>` : ""}
       </div>
       <div>
-        <h4>Documents</h4>
+        <h4>${T`Documents`}</h4>
         <ul>${p.documents.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>
       </div>
       <div>
-        <h4>Requirements in detail</h4>
-        <p><strong>Bachelor:</strong> ${esc(p.bachelorFields.note)}</p>
-        ${p.ectsRules.length ? `<p><strong>Subject ECTS:</strong> ${esc(describeRules(p.ectsRules))}</p>` : ""}
-        <p><strong>Selection:</strong> ${esc(p.grade.selection)}</p>
-        <p><strong>English:</strong> ${esc(p.english.note)}</p>
-        ${p.extraLanguage ? `<p><strong>Other languages:</strong> ${esc(p.extraLanguage)}</p>` : ""}
+        <h4>${T`Requirements in detail`}</h4>
+        <p><strong>${T`Bachelor:`}</strong> ${esc(p.bachelorFields.note)}</p>
+        ${p.ectsRules.length ? `<p><strong>${T`Subject ECTS:`}</strong> ${esc(describeRules(p.ectsRules))}</p>` : ""}
+        <p><strong>${T`Selection:`}</strong> ${esc(p.grade.selection)}</p>
+        <p><strong>${T`English:`}</strong> ${esc(p.english.note)}</p>
+        ${p.extraLanguage ? `<p><strong>${T`Other languages:`}</strong> ${esc(p.extraLanguage)}</p>` : ""}
       </div>
     </div>
-    ${p.caveats && p.caveats.length ? `<div class="caveats"><h4>Check before applying</h4><ul>${p.caveats.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>` : ""}
+    ${p.caveats && p.caveats.length ? `<div class="caveats"><h4>${T`Check before applying`}</h4><ul>${p.caveats.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>` : ""}
     <div class="sources">
-      Official sources: ${p.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`).join(" · ")}
-      · Last checked ${fmtDate(p.lastChecked)}
+      ${T`Official sources:`} ${p.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`).join(" · ")}
+      · ${T`Last checked ${fmtDate(p.lastChecked)}`}
     </div>
     </div>
   </details>
@@ -820,16 +837,16 @@
       el.classList.toggle("empty", !text);
     };
     const total = num(p.totalEcts);
-    set("degree", [fieldLabel, total ? `${total} ECTS` : "", p.finished === "yes" ? "graduated" : "studying"].filter(Boolean).join(" · "), "");
+    set("degree", [fieldLabel, total ? T`${total} ECTS` : "", p.finished === "yes" ? T`graduated` : T`studying`].filter(Boolean).join(" · "), "");
     const de = germanGrade(p);
-    set("grade", de === null ? "" : de > 4 ? "Below passing (4.0)" : `${truncGrade(de).toFixed(1)}${p.gradeSource === "vpd" ? " (from your VPD)" : " (estimated)"}`, "Not added yet");
-    const parts = [["business", "Business"], ["economics", "Econ"], ["math", "Math"], ["statistics", "Stats"], ["informatics", "IT"]]
+    set("grade", de === null ? "" : de > 4 ? T`Below passing (4.0)` : `${truncGrade(de).toFixed(1)} ${p.gradeSource === "vpd" ? T`(from your VPD)` : T`(estimated)`}`, T`Not added yet`);
+    const parts = [["business", T`Business`], ["economics", T`Econ`], ["math", T`Math`], ["statistics", T`Stats`], ["informatics", T`IT`]]
       .filter(([c]) => ectsOf(c) > 0).map(([c, l]) => `${l} ${ectsOf(c)}`);
-    set("credits", parts.join(" · "), "Not added yet");
-    const enLabel = { none: "No English certificate", ielts: "IELTS", toefl: "TOEFL", toeflBand: "TOEFL band", medium: "English-taught bachelor" }[p.englishType];
+    set("credits", parts.join(" · "), T`Not added yet`);
+    const enLabel = { none: T`No English certificate`, ielts: "IELTS", toefl: "TOEFL", toeflBand: T`TOEFL band`, medium: T`English-taught bachelor` }[p.englishType];
     const en = ["ielts", "toefl", "toeflBand"].includes(p.englishType) && p.englishScore
-      ? `${enLabel} ${p.englishScore}${englishScoreError() ? " (invalid)" : ""}` : enLabel;
-    set("lang", [en, p.german === "none" ? "no German" : `German ${p.german}`, p.testType === "none" ? "" : p.testType].filter(Boolean).join(" · "), "");
+      ? `${enLabel} ${p.englishScore}${englishScoreError() ? " " + T`(invalid)` : ""}` : enLabel;
+    set("lang", [en, p.german === "none" ? T`no German` : T`German ${p.german}`, p.testType === "none" ? "" : p.testType].filter(Boolean).join(" · "), "");
   }
 
   function render() {
@@ -905,7 +922,7 @@
     const f = state.filters;
     // Field: one select instead of many chips.
     const usedFields = Object.keys(FIELD_LABELS).filter((k) => PROGRAMS.some((p) => p.fields.includes(k)));
-    $("#f-field").innerHTML = `<option value="">All fields</option>` +
+    $("#f-field").innerHTML = `<option value="">${T`All fields`}</option>` +
       usedFields.map((k) => `<option value="${k}">${esc(FIELD_LABELS[k])}</option>`).join("");
     $("#f-field").value = f.fields[0] || "";
     $("#f-field").addEventListener("input", () => { f.fields = $("#f-field").value ? [$("#f-field").value] : []; render(); });
@@ -913,10 +930,10 @@
     // Location: one select, grouped by city. Pick a whole city or one university in it.
     // Option value = "city|university" (university empty = whole city).
     const cities = [...new Set(PROGRAMS.map((p) => p.city))].sort();
-    $("#f-location").innerHTML = `<option value="|">All cities &amp; universities</option>` +
+    $("#f-location").innerHTML = `<option value="|">${T`All cities &amp; universities`}</option>` +
       cities.map((c) => {
         const unis = [...new Set(PROGRAMS.filter((p) => p.city === c).map((p) => p.university))].sort();
-        const whole = unis.length > 1 ? `<option value="${esc(c)}|">All of ${esc(c)}</option>` : "";
+        const whole = unis.length > 1 ? `<option value="${esc(c)}|">${T`All of ${esc(c)}`}</option>` : "";
         return `<optgroup label="${esc(c)}">${whole}${unis.map((u) => `<option value="${esc(c)}|${esc(u)}">${esc(u)}</option>`).join("")}</optgroup>`;
       }).join("");
     const locValue = () => {
@@ -947,7 +964,7 @@
     });
     initFilters.updateMore = () => {
       const n = [f.lang, f.tuition !== "" ? "t" : "", f.notest, f.nogerman, f.private, f.inst].filter(Boolean).length;
-      moreBtn.textContent = n ? `More filters (${n})` : "More filters";
+      moreBtn.textContent = n ? T`More filters (${n})` : T`More filters`;
       moreBtn.classList.toggle("active", n > 0);
     };
     $("#status-tabs").addEventListener("scroll", () => updateTabScroll(false), { passive: true });
@@ -1015,6 +1032,39 @@
     bind("#f-inst", "inst");
   }
 
+  /**
+   * Translate the static page (index.html stays English): every text node, placeholder and
+   * aria-label that the dictionary knows. Runs once, before anything reads the page.
+   */
+  function translatePage() {
+    document.documentElement.lang = LANG;
+    document.querySelectorAll("[data-lang]").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.dataset.lang === LANG));
+      b.addEventListener("click", () => { if (b.dataset.lang !== LANG) window.MC_setLang(b.dataset.lang); });
+    });
+    if (LANG === "en") return;
+    const key = (text) => text.replace(/\s+/g, " ").trim();
+    document.title = tx(document.title);
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (n.parentElement.closest("script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach((n) => {
+      const k = key(n.nodeValue);
+      if (k && DICT[k]) n.nodeValue = n.nodeValue.replace(n.nodeValue.trim(), DICT[k]);
+    });
+    document.querySelectorAll("[placeholder], [aria-label]").forEach((el) => {
+      for (const attr of ["placeholder", "aria-label"]) {
+        const v = el.getAttribute(attr);
+        if (v && DICT[v]) el.setAttribute(attr, DICT[v]);
+      }
+    });
+    // Programme texts (requirements, routes, documents) come from the official pages and stay English.
+    $(".disclaimer").append(" " + T`Programme details come from the official university pages and are shown in English.`);
+  }
+
+  translatePage();
   renderMeta();
   initProfile();
   initFilters();

@@ -24,7 +24,13 @@
         <h1>Master Compass</h1>
         <p class="tagline">Business &amp; economics master's programmes in Germany, checked against your profile.</p>
       </div>
-      <p class="meta" id="meta"></p>
+      <div class="header-side">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" data-lang="tr" aria-pressed="false">TR</button>
+        </div>
+        <p class="meta" id="meta"></p>
+      </div>
     </div>
   </header>
 
@@ -295,6 +301,9 @@
   <script src="data/private-fs-esmt.js"></script>
   <!-- Application facts for the "My applications" summary (must load after all programmes) -->
   <script src="data/_application-rules.js"></script>
+  <!-- Interface language: i18n.js picks it, i18n/<lang>.js holds the texts -->
+  <script src="i18n.js"></script>
+  <script src="i18n/tr.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
