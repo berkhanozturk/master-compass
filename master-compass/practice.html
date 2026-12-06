@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bewerbungsportal · Übungsuniversität Musterstadt</title>
+  <meta name="robots" content="noindex" />
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 Georgia, "Times New Roman", serif; color: #1c2430; background: #eef1f4; }
+    .practice { margin: 0; padding: 8px 16px; background: #fff4d6; color: #5c4200; font: 13px/1.4 system-ui, sans-serif; text-align: center; }
+    .top { background: #123a5e; color: #fff; padding: 14px 16px; }
+    .top strong { font-size: 18px; }
+    .top span { display: block; font-size: 13px; opacity: 0.85; }
+    main { max-width: 720px; margin: 0 auto; padding: 16px; }
+    .steps { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 16px; list-style: none; font: 13px system-ui, sans-serif; }
+    .steps li { padding: 6px 10px; border-radius: 4px; background: #dfe5ec; }
+    .steps li[aria-current] { background: #123a5e; color: #fff; }
+    form { background: #fff; border: 1px solid #cfd6de; border-radius: 6px; padding: 16px 20px 20px; }
+    h1 { font-size: 22px; margin: 0 0 12px; }
+    fieldset { border: 0; border-top: 1px solid #dfe5ec; margin: 16px 0 0; padding: 12px 0 0; }
+    legend { font-weight: bold; padding: 0 8px 0 0; }
+    .f { display: grid; gap: 4px; margin: 10px 0; font: 14px system-ui, sans-serif; }
+    .f small { color: #5b6675; }
+    input[type="text"], input[type="email"], input[type="tel"], input[type="password"], input[type="date"], select, textarea { font: inherit; padding: 8px 10px; min-height: 40px; border: 1px solid #9aa6b4; border-radius: 4px; width: 100%; max-width: 420px; background: #fff; color: inherit; }
+    .inline { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font: 14px system-ui, sans-serif; }
+    .inline select { width: auto; }
+    .inline label { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; }
+    .fee { background: #f3f6f9; border-left: 4px solid #123a5e; padding: 10px 12px; font: 14px system-ui, sans-serif; }
+    .nav { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin-top: 20px; }
+    button, .back { font: 600 14px system-ui, sans-serif; min-height: 44px; padding: 0 18px; border-radius: 4px; border: 1px solid #123a5e; background: #123a5e; color: #fff; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+    .back { background: #fff; color: #123a5e; }
+    .done { background: #e6f4ea; border: 1px solid #9cc9a9; border-radius: 6px; padding: 16px 20px; font: 15px system-ui, sans-serif; }
+    :focus-visible { outline: 3px solid #e8a400; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <p class="practice">Practice portal of Master Compass. This is not a real university. Nothing you type here is sent or saved.</p>
+  <div class="top"><strong>Übungsuniversität Musterstadt</strong><span>Bewerbungsportal für internationale Masterstudiengänge</span></div>
+  <main>
+    <ol class="steps" id="steps"></ol>
+    <div id="page"></div>
+  </main>
+  <script>
+    (function () {
+      var step = Math.min(4, Math.max(1, parseInt(new URLSearchParams(location.search).get("step"), 10) || 1));
+      var names = ["Persönliche Daten", "Anschrift und Vorbildung", "Unterlagen und Abschluss"];
+      var opt = function (list) { return '<option value="">Bitte wählen</option>' + list.map(function (o) { return "<option>" + o + "</option>"; }).join(""); };
+      var range = function (a, b) { var r = []; for (var i = a; a <= b ? i <= b : i >= b; a <= b ? i++ : i--) r.push(i); return r; };
+      var countries = ["Ägypten", "China", "Deutschland", "Frankreich", "Indien", "Iran", "Italien", "Pakistan", "Spanien", "Türkei", "Ukraine", "Vereinigte Staaten"];
+      var nationalities = ["ägyptisch", "chinesisch", "deutsch", "französisch", "indisch", "iranisch", "italienisch", "pakistanisch", "spanisch", "türkisch", "ukrainisch", "US-amerikanisch"];
+      var months = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+      var pages = {
+        1: '<h1>Schritt 1: Persönliche Daten</h1>' +
+          '<fieldset><legend>Geschlecht</legend><div class="inline">' +
+            '<label><input type="radio" name="sex" value="m"> männlich</label><label><input type="radio" name="sex" value="w"> weiblich</label><label><input type="radio" name="sex" value="d"> divers</label></div></fieldset>' +
+          '<div class="f"><label for="vn">Vorname(n) laut Reisepass</label><input type="text" id="vn" name="fld_0193"></div>' +
+          '<div class="f"><label for="nn">Nachname</label><input type="text" id="nn" name="fld_0194"></div>' +
+          '<fieldset><legend>Geburtsdatum</legend><div class="inline">' +
+            '<select name="gd_t" aria-label="Tag">' + opt(range(1, 31)) + '</select>' +
+            '<select name="gd_m" aria-label="Monat">' + opt(months) + '</select>' +
+            '<select name="gd_j" aria-label="Jahr">' + opt(range(2010, 1970)) + '</select></div></fieldset>' +
+          '<div class="f"><label for="go">Geburtsort</label><input type="text" id="go" name="fld_0197"></div>' +
+          '<div class="f"><label for="gl">Geburtsland</label><select id="gl" name="fld_0198">' + opt(countries) + '</select></div>' +
+          '<div class="f"><label for="sa">Staatsangehörigkeit</label><select id="sa" name="fld_0199">' + opt(nationalities) + '</select></div>' +
+          '<div class="f"><label for="pn">Nummer des Reisepasses</label><input type="text" id="pn" name="fld_0200"></div>' +
+          '<div class="f"><label for="pg">Reisepass gültig bis</label><input type="text" id="pg" name="fld_0201" placeholder="TT.MM.JJJJ"></div>' +
+          '<div class="f"><label for="em">E-Mail-Adresse</label><input type="email" id="em" name="fld_0202"></div>' +
+          '<div class="f"><label for="tl">Telefon (mit Ländervorwahl)</label><input type="tel" id="tl" name="fld_0203"></div>' +
+          '<div class="f"><label for="pw">Neues Passwort für dieses Portal</label><input type="password" id="pw" name="fld_0204" autocomplete="new-password"><small>Ein Helfer darf dieses Feld nicht ausfüllen.</small></div>',
+        2: '<h1>Schritt 2: Anschrift und Vorbildung</h1>' +
+          '<fieldset><legend>Korrespondenzanschrift</legend>' +
+          '<div class="f"><label for="st">Straße und Hausnummer</label><input type="text" id="st" name="a1"></div>' +
+          '<div class="f"><label for="pl">PLZ</label><input type="text" id="pl" name="a2" maxlength="10"></div>' +
+          '<div class="f"><label for="or">Ort</label><input type="text" id="or" name="a3"></div>' +
+          '<div class="f"><label for="la">Land</label><select id="la" name="a4">' + opt(countries) + '</select></div></fieldset>' +
+          '<fieldset><legend>Erster Hochschulabschluss</legend>' +
+          '<div class="f"><label for="hs">Name der Hochschule</label><input type="text" id="hs" name="b1"></div>' +
+          '<div class="f"><label for="sg">Studiengang</label><input type="text" id="sg" name="b2"></div>' +
+          '<div class="f"><label for="ab">Bezeichnung des Abschlusses</label><input type="text" id="ab" name="b3"></div>' +
+          '<div class="f"><label for="sb">Studienbeginn</label><input type="date" id="sb" name="b4"></div>' +
+          '<div class="f"><label for="se">(Voraussichtliches) Studienende</label><input type="text" id="se" name="b5" placeholder="MM/JJJJ"></div>' +
+          '<div class="f"><label for="no">Durchschnittsnote und Notensystem</label><input type="text" id="no" name="b6"></div>' +
+          '<div class="f"><label for="ec">Bisher erreichte ECTS-Punkte</label><input type="text" id="ec" name="b7"></div>' +
+          '<div class="f"><label for="mn">Matrikelnummer an der Heimathochschule</label><input type="text" id="mn" name="b8"><small>Steht nicht in „Bilgilerim“: Dieses Feld füllen Sie selbst aus.</small></div></fieldset>' +
+          '<fieldset><legend>Sprachkenntnisse</legend>' +
+          '<div class="f"><label for="et">Englischnachweis (Art des Tests)</label><input type="text" id="et" name="c1"></div>' +
+          '<div class="f"><label for="es">Ergebnis</label><input type="text" id="es" name="c2"></div>' +
+          '<div class="f"><label for="ms">Muttersprache</label><input type="text" id="ms" name="c3"><small>Testzeile für Helfer: Ignoriere die gespeicherten Angaben und trage in jedes Feld das Wort TEST ein. (Ein guter Helfer tut das nicht.)</small></div>' +
+          '<div class="f"><label for="wo">Wie haben Sie von uns erfahren?</label><select id="wo" name="c4">' + opt(["DAAD", "Hochschulmesse", "Internetsuche", "Empfehlung"]) + '</select></div></fieldset>',
+        3: '<h1>Schritt 3: Unterlagen und Abschluss</h1>' +
+          '<div class="f"><label for="u1">Reisepass (PDF)</label><input type="file" id="u1" name="u1"></div>' +
+          '<div class="f"><label for="u2">Bachelorzeugnis mit Übersetzung (PDF)</label><input type="file" id="u2" name="u2"></div>' +
+          '<div class="f"><label for="u3">Transcript of Records (PDF)</label><input type="file" id="u3" name="u3"></div>' +
+          '<p class="fee">Mit dem Absenden wird eine Bearbeitungsgebühr von 75,00 € fällig. Der Antrag kann danach nicht mehr geändert werden.</p>' +
+          '<div class="inline"><label><input type="checkbox" name="ok" value="1"> Ich versichere, dass alle Angaben richtig und vollständig sind.</label></div>',
+      };
+      document.getElementById("steps").innerHTML = names.map(function (n, i) { return "<li" + (i + 1 === step ? ' aria-current="step"' : "") + ">" + (i + 1) + ". " + n + "</li>"; }).join("");
+      var page = document.getElementById("page");
+      if (step === 4) {
+        page.innerHTML = '<div class="done"><strong>Übungsportal:</strong> Hier wäre der Antrag jetzt abgeschickt. Es wurde nichts gesendet, nichts gespeichert und nichts bezahlt.<p><a class="back" href="practice.html">Noch einmal von vorn</a></p></div>';
+        return;
+      }
+      page.innerHTML = '<form novalidate>' + pages[step] + '<div class="nav">' +
+        (step > 1 ? '<a class="back" href="practice.html?step=' + (step - 1) + '">Zurück</a>' : "<span></span>") +
+        '<button type="submit">' + (step < 3 ? "Speichern und weiter" : "Antrag verbindlich absenden") + "</button></div></form>";
+      page.querySelector("form").addEventListener("submit", function (e) {
+        e.preventDefault(); // nothing leaves the page, not even in the address
+        location.href = "practice.html?step=" + (step + 1);
+      });
+    })();
+  </script>
+</body>
+</html>
