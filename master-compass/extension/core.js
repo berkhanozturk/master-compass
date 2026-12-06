@@ -24,15 +24,27 @@
     root.querySelectorAll("*").forEach((el) => { if (el.shadowRoot) deepAll(el.shadowRoot, selector, out); });
     return out;
   }
+  /** Something a person can see: it has a size, it is not transparent and it is not parked outside the page. */
   function visible(el) {
     if (!el.getClientRects().length) return false;
     const s = getComputedStyle(el);
-    return s.visibility !== "hidden" && s.display !== "none";
+    if (s.visibility === "hidden" || s.display === "none" || +s.opacity === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && r.right + window.scrollX > 0 && r.bottom + window.scrollY > 0;
   }
+  /** May this field be written to right now? The same test when listing and when filling. */
+  // A restyled radio button is often invisible itself; then its label is what the person sees.
+  const writable = (el) => el.isConnected && !el.disabled && !el.readOnly && (visible(el) || (el.type === "radio" && [...(el.labels || [])].some(visible)));
   const textOf = (el) => clean(el && (el.innerText || el.textContent)).slice(0, 160);
 
   function labelOf(el) {
     const root = el.getRootNode();
+    if (el.type === "radio" && !el.getAttribute("aria-label") && !el.closest("label") && !(el.id && root.querySelector && root.querySelector(`label[for="${CSS.escape(el.id)}"]`))) {
+      // "( ) männlich ( ) weiblich" in one cell: the choice is the text right after the button.
+      let n = el.nextSibling;
+      while (n && n.nodeType === 3 && !clean(n.textContent)) n = n.nextSibling;
+      if (n && n.nodeType === 3) return clean(n.textContent).slice(0, 80);
+    }
     const aria = el.getAttribute("aria-label");
     if (aria) return clean(aria);
     const by = el.getAttribute("aria-labelledby");
@@ -90,10 +102,23 @@
     }
     return "";
   }
+  // The same word means something else under another heading: "Ort" under "Geburt" is the place of birth,
+  // "Vorname des Vaters" is not the applicant, and the town of a school is not the home town.
+  const OTHER_PERSON = /\b(vaters?|mutter|eltern|elternteils?|fathers?|mothers?|parents?|ehepartners?|ehepartnerin|spouse|notfall\w*|emergency|kontaktperson|baba|anne)\b/;
+  const PLACE_OF_STUDY = /hochschul|schule|school|universit|abitur|abschluss|degree|institution|arbeitgeber|employer/;
+  function inContext(key, f) {
+    if (!key) return key;
+    const around = norm(f.group), all = norm(f.group + " " + f.label);
+    if (OTHER_PERSON.test(all)) return "";
+    if (/geburt|birth/.test(around)) return key === "city" ? "birthPlace" : key === "country" ? "birthCountry" : key;
+    if (PLACE_OF_STUDY.test(around) && /^(city|country|street|postalCode)$/.test(key)) return ""; // left to the model
+    return key;
+  }
+
   /** Day, month or year when a date is split over several fields. */
   function partOf(f) {
     const t = norm(f.label + " " + f.name + " " + f.placeholder);
-    const hits = [["day", /\b(day|tag|dd|tt)\b/], ["month", /\b(month|monat|mm)\b/], ["year", /\b(year|jahr|yyyy|jjjj)\b/]].filter(([, re]) => re.test(t));
+    const hits = [["day", /\b(day|tag|dd|tt)\b/], ["month", /\b(month|monat|mm)\b/], ["year", /\b(year|jahr|yyyy|jjjj|yy|jj)\b/]].filter(([, re]) => re.test(t));
     return hits.length === 1 ? hits[0][0] : ""; // "TT.MM.JJJJ" names all three: that is one whole date
   }
 
@@ -105,7 +130,7 @@
       const type = (el.getAttribute("type") || (el.tagName === "INPUT" ? "text" : el.tagName.toLowerCase())).toLowerCase();
       if (/^(hidden|password|submit|button|reset|image|checkbox|range|color|search)$/.test(type)) continue;
       if (type === "file") { if (!el.disabled) uploads.push(labelOf(el) || clean(el.name)); continue; }
-      if (el.disabled || el.readOnly || !visible(el)) continue;
+      if (!writable(el)) continue;
       if (type === "radio") {
         const key = el.name || "radio-" + n;
         if (!radios.has(key)) radios.set(key, []);
@@ -120,7 +145,7 @@
         options: kind === "select" ? [...el.options].map((o) => clean(o.text)).filter(Boolean).slice(0, 40) : [],
         filled: kind === "select" ? el.selectedIndex > 0 && !!el.value : !!el.value.trim(),
       };
-      f.guess = guess(f); f.part = partOf(f);
+      f.guess = inContext(guess(f), f); f.part = partOf(f);
       // "Geburtsdatum" on a fieldset with Tag / Monat / Jahr inside: the group names the detail.
       if (!f.guess && f.part && f.group) f.guess = guess({ label: f.group, name: "", placeholder: "" });
       fields.set(id, { kind, el });
@@ -129,10 +154,10 @@
     for (const [name, els] of radios) {
       const id = "f" + ++n;
       const f = {
-        id, kind: "radio", label: groupOf(els[0]) || clean(els[0].getAttribute("aria-label")) || name, group: "", name, placeholder: "", autocomplete: "",
+        id, kind: "radio", label: groupOf(els[0]) || clean(els[0].getAttribute("aria-label")) || textOf((els[0].closest("td, dd") || {}).previousElementSibling) || name, group: "", name, placeholder: "", autocomplete: "",
         options: els.map((el) => labelOf(el) || clean(el.value)), filled: els.some((el) => el.checked), part: "",
       };
-      f.guess = guess(f);
+      f.guess = inContext(guess(f), f);
       fields.set(id, { kind: "radio", els });
       out.push(f);
     }
@@ -178,10 +203,13 @@
     if (f.kind === "date") return iso;
     if (f.kind === "month") return `${y}-${mo}`;
     const hint = (el.placeholder + " " + (el.getAttribute("pattern") || "") + " " + labelOf(el)).toLowerCase();
-    if (/(yyyy|jjjj)\s*-\s*mm\s*-\s*(dd|tt)/.test(hint)) return iso;
-    if (/mm\s*\/\s*dd\s*\/\s*yyyy/.test(hint)) return `${mo}/${d}/${y}`;
-    if (/dd\s*\/\s*mm\s*\/\s*yyyy/.test(hint)) return `${d}/${mo}/${y}`;
-    if (/mm\s*\/\s*(yyyy|jjjj)/.test(hint)) return `${mo}/${y}`;
+    // "TT.MM.JJJJ", "YYYY/MM/DD", "DD-MM-YYYY", "MM/JJJJ": the order and the separator the field names.
+    const m2 = /\b(dd|tt|mm|yyyy|jjjj)\s*([./-])\s*(dd|tt|mm|yyyy|jjjj)(?:\s*\2\s*(dd|tt|mm|yyyy|jjjj))?\b/.exec(hint);
+    if (m2) {
+      const one = (t) => (/dd|tt/.test(t) ? d : t === "mm" ? mo : y);
+      const tokens = [m2[1], m2[3], m2[4]].filter(Boolean);
+      if (new Set(tokens.map(one)).size === tokens.length) return tokens.map(one).join(m2[2]);
+    }
     return `${d}.${mo}.${y}`; // the German way
   }
   function setValue(el, v) {
@@ -198,9 +226,11 @@
    * dry = true only says what would be written. Returns [{ id, ok, text, why }].
    */
   function fill(items, dry) {
-    return items.map(({ id, value, part }) => {
+    return items.map(({ id, value, part, over }) => {
       const f = fields.get(id);
       if (!f) return { id, ok: false, why: "gone" };
+      // The page may have changed since it was listed: a field that is gone, locked or hidden now is left alone.
+      if (!(f.kind === "radio" ? f.els.every(writable) : writable(f.el))) return { id, ok: false, why: "gone" };
       value = String(value == null ? "" : value);
       const date = ISO.exec(value);
       if (f.kind === "radio") {
@@ -209,11 +239,11 @@
         const now = on ? labelOf(on) || on.value : "";
         if (i < 0) return { id, ok: false, why: "option", now };
         if (dry) return { id, ok: true, text: labelOf(f.els[i]) || f.els[i].value, now, same: f.els[i] === on };
+        if (on && on !== f.els[i] && !over) return { id, ok: false, why: "differs", now };
         if (!dry) { f.els[i].checked = true; f.els[i].dispatchEvent(new Event("input", { bubbles: true })); f.els[i].dispatchEvent(new Event("change", { bubbles: true })); mark(f.els[i]); }
         return { id, ok: true, text: labelOf(f.els[i]) || f.els[i].value };
       }
       const el = f.el;
-      if (!el.isConnected) return { id, ok: false, why: "gone" };
       const now = f.kind === "select" ? (el.selectedIndex > 0 && el.value ? clean(el.options[el.selectedIndex].text) : "") : el.value.trim();
       let text = value;
       if (date && part) text = part === "day" ? String(+date[3]) : part === "month" ? String(+date[2]) : date[1];
@@ -229,6 +259,7 @@
           if (i < 0) i = pickOption(opts.map((o) => o.value), value);
         }
         if (i < 0) return { id, ok: false, why: "option", now };
+        if (!dry && now && el.selectedIndex !== i && !over) return { id, ok: false, why: "differs", now }; // chosen by hand since the list was made
         if (!dry) { setValue(el, opts[i].value); mark(el); }
         return { id, ok: true, text: clean(opts[i].text), now, same: el.selectedIndex === i };
       }
@@ -236,26 +267,46 @@
       else if (date && part && f.kind === "text" && part !== "year") text = text.padStart(2, "0");
       const max = el.maxLength > 0 ? el.maxLength : 0;
       if (max && text.length > max) return { id, ok: false, why: "long", text, now };
-      if (!dry) { setValue(el, text); mark(el); }
-      return { id, ok: true, text, now, same: norm(now) === norm(text) };
+      const same = clean(now) === clean(text); // exactly: an e-mail with another dot is another e-mail
+      if (!dry && now && !same && !over) return { id, ok: false, why: "differs", now }; // typed by hand since the list was made
+      if (!dry) {
+        setValue(el, text);
+        if (el.value !== text) { if (!el.value) return { id, ok: false, why: "rejected", text }; text = el.value; } // a number or date field that refused it
+        mark(el);
+      }
+      return { id, ok: true, text, now, same };
     });
   }
 
   // ---------- the button that leads on ----------
-  // The whole text of the button must be one of these, and nothing in it may hint at sending or paying.
+  // The whole text of the button must be one of these ...
   const GO = /^((speichern|sichern) (und )?)?(weiter|fortfahren|nachste[rs]?( seite| schritt)?)$|^(save (and )?)?(next|continue)( step| page)?$|^(kaydet ve )?(ileri|devam|devam et|sonraki)$/;
-  const STOP = /absend|abschick|einreich|verbindlich|bezahl|zahlung|zahlen|kostenpflichtig|kaufen|bestell|bestatig|losch|abbrechen|abmeld|submit|send|pay|purchase|buy|order|final|confirm|delete|remove|cancel|log ?out|sign ?out|gonder|ode|satin|onayla|sil|iptal/;
+  // ... and nothing about it may hint at sending, paying, confirming or deleting: not its text, not its
+  // label for screen readers, not its tooltip, not where it leads, not the dialog it sits in.
+  const STOP = /\b(absend|abschick|einreich|verbindlich|bezahl|zahlung|zahlen|kostenpflichtig|zahlungspflichtig|kaufen|bestell|bestatig|losch|abbrech|abmeld|submit|send|pay|purchase|buy|order|checkout|final|confirm|delete|remove|cancel|log ?out|sign ?out|gonder|ode|satin|onayla|sil|iptal)/;
+  const BUTTONS = "button, input[type=submit], input[type=button], a[role=button]";
+  /** What a person reads on the button: its text, plus anything a style sheet adds before or after it. */
+  function shown(b) {
+    const extra = ["::before", "::after"].map((p) => getComputedStyle(b, p).content).filter((c) => c && c !== "none" && c !== "normal").map((c) => c.replace(/^["']|["']$/g, "")).join(" ");
+    return clean((b.tagName === "INPUT" ? b.value : b.innerText || b.getAttribute("aria-label") || b.getAttribute("title") || "") + " " + extra);
+  }
+  /** Everything that says what the button does. */
+  function about(b) {
+    const box = b.closest("dialog, [role=dialog], [role=alertdialog], [aria-modal=true]");
+    return norm([shown(b), b.getAttribute("aria-label"), b.getAttribute("title"), b.getAttribute("formaction"), b.getAttribute("href"), b.getAttribute("name"), box ? box.innerText : ""].filter(Boolean).join(" "));
+  }
   /**
    * Looks for the button that only leads to the next page. press = true clicks it; full = true only
    * when no field on the page is left empty. Returns { label, pressed, why }.
    * why: "none" no such button, "stop" the page's button sends or pays, "many" more than one fits, "empty".
    */
   function next(press, full) {
-    const all = deepAll(document, "button, input[type=submit], input[type=button], a[role=button]").filter((b) => visible(b) && !b.disabled);
-    const text = (b) => clean(b.innerText || b.value || b.getAttribute("aria-label"));
-    const go = all.filter((b) => GO.test(norm(text(b))) && !STOP.test(norm(text(b))));
-    if (go.length !== 1) return { label: "", pressed: false, why: go.length ? "many" : all.some((b) => STOP.test(norm(text(b))) && (b.type === "submit" || b.tagName === "BUTTON")) ? "stop" : "none" };
-    const label = text(go[0]);
+    const all = deepAll(document, BUTTONS).filter((b) => visible(b) && !b.disabled && b.getAttribute("aria-disabled") !== "true");
+    const go = all.filter((b) => GO.test(norm(shown(b))) && !STOP.test(about(b)));
+    // The same button at the top and at the bottom of one form is one button.
+    const one = go.length && go.every((b) => shown(b) === shown(go[0]) && b.form === go[0].form && b.form) ? [go[0]] : go;
+    if (one.length !== 1) return { label: "", pressed: false, why: go.length ? "many" : all.some((b) => STOP.test(about(b)) && (b.type === "submit" || b.tagName === "BUTTON")) ? "stop" : "none" };
+    const label = shown(one[0]);
     if (!press) return { label, pressed: false, why: "" };
     if (full) {
       const groups = new Set(), ticked = new Set();
@@ -264,11 +315,12 @@
         if (el.disabled || el.readOnly || !visible(el) || /^(hidden|submit|button|reset|image|file|range|color|search)$/.test(type)) return false;
         if (type === "radio") { groups.add(el.name); if (el.checked) ticked.add(el.name); return false; }
         if (type === "checkbox") return el.required && !el.checked;
+        if (el.tagName === "SELECT") return el.selectedIndex <= 0 || !el.value; // the first line is "please choose", as in scan()
         return !el.value.trim();
-      });
+      }) || deepAll(document, "[aria-required=true]").some((el) => visible(el) && !("value" in el) && !clean(el.textContent)); // a required box built from a div
       if (empty || [...groups].some((g) => !ticked.has(g))) return { label, pressed: false, why: "empty" };
     }
-    go[0].click();
+    one[0].click();
     return { label, pressed: true, why: "" };
   }
 

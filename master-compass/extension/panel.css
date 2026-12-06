@@ -40,7 +40,7 @@ button.danger { color: var(--miss); margin-top: 12px; }
 .val { font-weight: 600; overflow-wrap: anywhere; }
 .what small { font-size: 12px; color: var(--ink-2); }
 .is-none .what strong, .is-missing .val, .is-filled .val { color: var(--ink-2); font-weight: 400; }
-.is-option small, .is-long small, .is-gone small { color: var(--miss); }
+.is-option small, .is-long small, .is-rejected small, .is-gone small { color: var(--miss); }
 .is-done small { color: var(--ok); }
 .next { background: var(--panel); border-radius: 8px; padding: 8px 10px; }
 .opts { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 4px; }

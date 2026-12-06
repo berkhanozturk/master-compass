@@ -33,7 +33,7 @@
   const BASKET_KEY = "master-compass-v1";        // written by app.js: profile, saved, progress, docs
   const PERSON_KEY = "master-compass-person-v1"; // the applicant's details
   const GUIDE_KEY = "master-compass-guide-v1";   // ticked steps
-  const AI_KEY = "master-compass-ai-v1";         // API key and model for the live helper
+  const AI_KEY = "master-compass-ai-v1";         // model provider; key and model for each (key, model: Gemini; ckey, cmodel: Claude)
   const LETTER_KEY = "master-compass-letter-v1"; // per programme: notes, language, draft
   const read = (k, fallback) => { try { const v = JSON.parse(localStorage.getItem(k)); return v && typeof v === "object" ? v : fallback; } catch (e) { return fallback; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } };
@@ -42,6 +42,10 @@
   const guide = read(GUIDE_KEY, {});
   const ai = read(AI_KEY, {});
   const letters = read(LETTER_KEY, {});
+  const LLM = window.MC_LLM;
+  const cfg = () => LLM.cfgOf(ai);
+  const ready = () => !!(cfg().key && cfg().model);
+  const maker = () => LLM.maker(ai.provider); // who receives what is sent: Google or Anthropic
 
   // ---------- the applicant's details ----------
   // [key, label, input type]. The keys are also what the live helper may point to.
@@ -144,7 +148,7 @@
   function detailsView() {
     const filled = FIELDS.filter(([k]) => person[k]).length;
     return `
-<p class="apply-lead">${T`Fill this in once. The guide and the live helper use it so you only copy and paste. It stays in this browser and is not sent anywhere.`}</p>
+<p class="apply-lead">${T`Fill this in once. The guide and the live helper use it so you only copy and paste. It stays in this browser. Two helpers send some of it to the model, each only when you press its button and each says what: reading your documents, and the letter draft.`}</p>
 <p class="apply-count">${T`${filled} of ${FIELDS.length} filled in`}</p>
 ${readerBlock()}
 <form class="person" autocomplete="on">
@@ -198,9 +202,9 @@ ${list.map((p) => {
     if (!list.some((p) => p.id === live.programme)) live.programme = list[0].id;
     return `
 <p class="apply-lead">${T`Open the portal, take a screenshot of the screen you are on and give it to the helper. It names the screen, says which of your details goes into which field and what to press next. You type, check and submit yourself.`}</p>
-<details class="live-setup"${ai.key && ai.model ? "" : " open"}>
+<details class="live-setup"${ready() ? "" : " open"}>
   <summary>${T`Set-up: model key`}</summary>
-  <p>${T`The helper uses a Google Gemini model with your own API key. The key is kept in this browser only. The screenshot and the names of your saved fields are sent to Google; the values of your details are not. Cover anything on the screen you do not want to send.`}</p>
+  <p>${T`The helper uses a model with your own API key. The key is kept in this browser only. The screenshot and the names of your saved fields are sent to ${maker()}; the values of your details are not, unless the screenshot itself shows them. Cover anything on the screen you do not want to send.`}</p>
   ${keyFields()}
 </details>
 <label class="live-prog">${T`Programme you are applying to`}<select id="live-prog">${list.map((p) => `<option value="${esc(p.id)}"${p.id === live.programme ? " selected" : ""}>${esc(p.university)}: ${esc(p.name)}</option>`).join("")}</select></label>
@@ -220,9 +224,13 @@ ${copySheet(false)}`;
 
   /** The key and the model: the same pair for the live helper, the document reader and the letter. */
   function keyFields() {
-    return `<label>${T`Gemini API key`}<input type="password" id="ai-key" value="${esc(ai.key || "")}" autocomplete="off" /></label>
+    const c = cfg(), claude = c.provider === "claude";
+    const list = live.models || (c.model ? [c.model] : []);
+    return `<label>${T`Model provider`}<select id="ai-provider"><option value="gemini"${claude ? "" : " selected"}>Google Gemini</option><option value="claude"${claude ? " selected" : ""}>Anthropic Claude</option></select></label>
+  <p class="live-hint">${claude ? T`Claude is billed to your Anthropic account for every request; there is no free allowance. Reading documents and screenshots costs the most.` : T`Gemini has a free allowance; beyond it Google bills your account.`}</p>
+  <label>${T`API key`}<input type="password" id="ai-key" value="${esc(c.key)}" autocomplete="off" /></label>
   <button type="button" class="plan-ics" data-action="models">${T`Load the models for this key`}</button>
-  <label>${T`Model`}<select id="ai-model">${(live.models || (ai.model ? [ai.model] : [])).map((m) => `<option${m === ai.model ? " selected" : ""}>${esc(m)}</option>`).join("")}</select></label>`;
+  <label>${T`Model`}<select id="ai-model">${list.map((m) => `<option${m === c.model ? " selected" : ""}>${esc(m)}</option>`).join("")}</select></label>`;
   }
 
   function liveOut() {
@@ -232,9 +240,9 @@ ${copySheet(false)}`;
   <h3>${esc(t.screen || T`Screen`)}</h3>
   ${(t.warnings || []).length ? `<ul class="plan-warn">${t.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
   ${(t.fields || []).length ? `<dl class="turn-fields">${t.fields.map((f) => {
-      const known = f.key && FIELD[f.key];
+      const known = f.key && Object.hasOwn(FIELD, f.key);
       const val = known ? valueOf(f.key) : "";
-      return `<div><dt>${esc(f.label || "")}</dt><dd>${val ? `<span>${esc(val)}</span>${copyBtn(val)}` : known ? `<a href="#details">${T`Not in your details yet: ${FIELD[f.key][1]}`}</a>` : ""}${f.note ? `<small>${esc(f.note)}</small>` : ""}</dd></div>`;
+      return `<div><dt>${esc(f.label || "")}</dt><dd>${val ? `<span>${esc(val)}</span>${copyBtn(val)}` : known ? `<a href="#details">${T`Not in your details yet: ${esc(FIELD[f.key][1])}`}</a>` : ""}${f.note ? `<small>${esc(f.note)}</small>` : ""}</dd></div>`;
     }).join("")}</dl>` : ""}
   ${t.next ? `<p class="turn-next"><strong>${T`Next:`}</strong> ${esc(t.next)}</p>` : ""}
 </article>`).join("");
@@ -268,35 +276,17 @@ ${copySheet(false)}`;
   const EN = { givenName: "given names", familyName: "family name", birthDate: "date of birth", birthPlace: "place of birth", birthCountry: "country of birth", nationality: "nationality", gender: "gender", passportNo: "passport number", passportExpiry: "passport expiry date", email: "e-mail", phone: "phone", street: "street and house number", postalCode: "postal code", city: "city", country: "country of residence", schoolName: "secondary school name", schoolCity: "school city and country", schoolCertificate: "name of school-leaving certificate", schoolDate: "date of school-leaving certificate", schoolGrade: "school final grade", uniName: "bachelor university", uniCity: "university city and country", degreeProgramme: "bachelor degree programme", degreeTitle: "bachelor degree title", studyStart: "start of bachelor studies", studyEnd: "end of bachelor studies", gpa: "bachelor average grade", ects: "ECTS completed", englishTest: "English test name", englishScore: "English test score", englishDate: "English test date", germanTest: "German certificate and level", motherTongue: "mother tongue" };
   const enLabel = (k) => EN[k] || k;
 
-  const API = "https://generativelanguage.googleapis.com/v1beta/";
-  async function loadModels() {
-    const r = await fetch(API + "models?pageSize=200", { headers: { "x-goog-api-key": ai.key } });
-    const j = await r.json();
-    if (!r.ok) throw new Error((j.error && j.error.message) || String(r.status));
-    return (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => m.name);
-  }
-  /** One request to the model. parts: text and files. Returns the text of the answer. */
-  async function gemini(system, parts, temperature, json) {
-    const r = await fetch(`${API}${ai.model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": ai.key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts }],
-        generationConfig: json ? { temperature, responseMimeType: "application/json" } : { temperature },
-      }),
-    });
-    const j = await r.json();
-    if (!r.ok) throw new Error((j.error && j.error.message) || String(r.status));
-    return (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map((x) => x.text || "").join("");
-  }
-  const parseJson = (text) => JSON.parse(text.replace(/^\s*```(?:json)?/, "").replace(/```\s*$/, ""));
+  const loadModels = () => LLM.models(cfg());
+  /** One request to the model of the chosen provider. parts: text and files. Returns the text of the answer. */
+  const ask = (system, parts, temperature, json) => LLM.ask(cfg(), system, parts, { temperature, json });
+  const parseJson = LLM.parseJson;
   const str = (v) => (typeof v === "string" ? v : "");
-  const filePart = (dataUrl) => { const [, mimeType, data] = dataUrl.match(/^data:([^;]+);base64,(.*)$/); return { inlineData: { mimeType, data } }; };
+  const filePart = (dataUrl) => { const [, mime, data] = dataUrl.match(/^data:([^;]+);base64,(.*)$/); return { mime, data }; };
 
   async function askModel(dataUrl, question) {
     const p = PROGRAMS.find((x) => x.id === live.programme);
-    const out = parseJson(await gemini(SYSTEM, [{ text: prompt(p, question) }, filePart(dataUrl)], 0.2, true));
+    const out = parseJson(await ask(SYSTEM, [{ text: prompt(p, question) }, filePart(dataUrl)], 0.2, true)) || {};
+    const str = (v) => (typeof v === "string" ? v.slice(0, 600) : "");
     return {
       screen: str(out.screen), next: str(out.next),
       warnings: (Array.isArray(out.warnings) ? out.warnings : []).map(str).filter(Boolean),
@@ -321,7 +311,7 @@ ${copySheet(false)}`;
 
   async function look(dataUrl) {
     if (live.busy) return;
-    if (!ai.key || !ai.model) { live.error = T`Add your API key and pick a model first.`; refreshOut(); const s = $(".live-setup"); if (s) s.open = true; return; }
+    if (!ready()) { live.error = T`Add your API key and pick a model first.`; refreshOut(); const s = $(".live-setup"); if (s) s.open = true; return; }
     const q = $("#live-q");
     live.busy = true; live.error = ""; refreshOut();
     try {
@@ -376,8 +366,8 @@ ${copySheet(false)}`;
     return `
 <details class="live-setup reader"${found || reader.busy || reader.error || reader.open ? " open" : ""}>
   <summary>${T`Fill this in from my documents`}</summary>
-  <p>${T`Choose photos or PDFs of your passport, transcript, degree certificate and language certificate. A Gemini model reads them with your own key and proposes the values. Nothing is saved until you have seen them and pressed "Take the ticked values".`}</p>
-  <p><strong>${T`This sends the documents themselves to Google. Everything else on this page keeps your details in this browser. If you do not want that, type the details in by hand.`}</strong></p>
+  <p>${T`Choose photos or PDFs of your passport, transcript, degree certificate and language certificate. A model reads them with your own key and proposes the values. Nothing is saved until you have seen them and pressed "Take the ticked values".`}</p>
+  <p><strong>${T`This sends the documents themselves to ${maker()}. Everything else on this page keeps your details in this browser. If you do not want that, type the details in by hand.`}</strong></p>
   ${keyFields()}
   <label class="plan-ics file-btn">${T`Choose documents (up to ${READ_MAX_FILES})`}<input type="file" id="read-files" accept="image/*,application/pdf" multiple hidden /></label>
   ${reader.busy ? `<p class="live-busy" role="status">${T`Reading your documents…`}</p>` : ""}
@@ -385,7 +375,7 @@ ${copySheet(false)}`;
   ${reader.done ? `<p class="reader-done" role="status">${esc(reader.done)}</p>` : ""}
   ${found ? `
   ${reader.notes.length ? `<ul class="plan-warn">${reader.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
-  ${found.length ? `<ul class="reader-rows">${found.map((f) => `<li><label><input type="checkbox" data-read="${esc(f.key)}"${f.on ? " checked" : ""}/><span><small>${esc(FIELD[f.key][1])}</small><strong>${esc(showValue(f.key, f.value))}</strong>${person[f.key] ? `<small>${T`now: ${showValue(f.key, person[f.key])}`}</small>` : ""}</span></label></li>`).join("")}</ul>
+  ${found.length ? `<ul class="reader-rows">${found.map((f) => `<li><label><input type="checkbox" data-read="${esc(f.key)}"${f.on ? " checked" : ""}/><span><small>${esc(FIELD[f.key][1])}</small><strong>${esc(showValue(f.key, f.value))}</strong>${person[f.key] ? `<small>${T`now: ${esc(showValue(f.key, person[f.key]))}`}</small>` : ""}</span></label></li>`).join("")}</ul>
   <p class="g-actions"><button type="button" class="plan-ics plan-apply" data-action="read-take">${T`Take the ticked values`}</button><button type="button" class="link-btn" data-action="read-drop">${T`Discard`}</button></p>`
     : `<p class="live-hint">${T`The model found nothing new in these documents.`}</p>`}` : ""}
 </details>`;
@@ -397,7 +387,7 @@ ${copySheet(false)}`;
   async function readDocuments(files) {
     if (reader.busy) return;
     reader.error = reader.done = ""; reader.found = null; reader.notes = []; reader.open = true;
-    if (!ai.key || !ai.model) { reader.error = T`Add your API key and pick a model first.`; return render(); }
+    if (!ready()) { reader.error = T`Add your API key and pick a model first.`; return render(); }
     if (files.length > READ_MAX_FILES) { reader.error = T`Choose at most ${READ_MAX_FILES} files at a time.`; return render(); }
     reader.busy = true; render();
     try {
@@ -410,15 +400,16 @@ ${copySheet(false)}`;
       }
       if (bytes > READ_MAX_BYTES) throw new Error(T`The files are too large together. Send fewer at a time.`);
       const keys = FIELDS.map(([k, , type]) => `${k}: ${enLabel(k)}${type === "date" ? " (date)" : ""}`).join("\n");
-      const out = parseJson(await gemini(READ_SYSTEM, [{ text: `Keys:\n${keys}\n\nWrite notes in ${LANG === "tr" ? "Turkish" : "English"}.` }, ...parts], 0, true));
-      const values = out && typeof out.values === "object" && out.values ? out.values : {};
+      const out = parseJson(await ask(READ_SYSTEM, [{ text: `Keys:\n${keys}\n\nWrite notes in ${LANG === "tr" ? "Turkish" : "English"}.` }, ...parts], 0, true));
+      if (!out || typeof out !== "object") throw new Error(T`the answer was empty`);
+      const values = typeof out.values === "object" && out.values ? out.values : {};
       // Only known keys, only text, dates only when they are real dates; what is already saved the same way is left out.
       reader.found = FIELDS.map(([key, , type]) => ({ key, value: str(values[key]).trim().slice(0, 200), type }))
         .filter((f) => f.value && (f.type !== "date" || validDate(f.value)) && f.value !== person[f.key])
         .map((f) => ({ key: f.key, value: f.value, on: !person[f.key] })); // a value you typed yourself is only replaced when you tick it
-      reader.notes = (Array.isArray(out.notes) ? out.notes : []).map(str).filter(Boolean).slice(0, 8);
+      reader.notes = (Array.isArray(out.notes) ? out.notes : []).map((n) => str(n).slice(0, 300)).filter(Boolean).slice(0, 8);
     } catch (e) { reader.error = T`The documents could not be read: ${e.message}`; }
-    reader.busy = false; render();
+    reader.busy = false; redraw();
   }
 
   // ---------- letter of motivation: a first draft ----------
@@ -445,19 +436,19 @@ ${copySheet(false)}`;
     const have = LETTER_KEYS.filter((k) => person[k]);
     return `
 <p class="apply-lead">${T`A first draft of your letter of motivation for one programme. Treat it as a starting point and rewrite it in your own words: a letter that could be anyone's does not help you, and some universities ask you to confirm you wrote it yourself.`}</p>
-<details class="live-setup"${ai.key && ai.model ? "" : " open"}>
+<details class="live-setup"${ready() ? "" : " open"}>
   <summary>${T`Set-up: model key`}</summary>
-  <p>${T`Sent to Google with your own key: the public data of the programme, your notes below and these study details: university, degree programme and title, end of studies, grade, ECTS, English test and score, German level. Your name, birth, passport, address and contact details are never sent.`}</p>
+  <p>${T`Sent to ${maker()} with your own key: the public data of the programme, your notes below and these study details: university, degree programme and title, end of studies, grade, ECTS, English test and score, German level. Your name, birth, passport, address and contact details are never sent.`}</p>
   ${keyFields()}
 </details>
 <div class="letter">
   <label>${T`Programme`}<select id="letter-prog">${list.map((x) => `<option value="${esc(x.id)}"${x.id === p.id ? " selected" : ""}>${esc(x.university)}: ${esc(x.name)}</option>`).join("")}</select></label>
-  <p class="live-hint">${asks.length ? T`What this programme asks for: ${asks.join("; ")}` : T`The document list of this programme does not mention a letter of motivation. Check the official page before you write one.`}</p>
+  <p class="live-hint">${asks.length ? T`What this programme asks for: ${esc(asks.join("; "))}` : T`The document list of this programme does not mention a letter of motivation. Check the official page before you write one.`}</p>
   <label>${T`Language of the letter`}<select id="letter-lang"><option value="en"${lang === "en" ? " selected" : ""}>English</option><option value="de"${lang === "de" ? " selected" : ""}>Deutsch</option></select></label>
   <label>${T`Your notes: why this programme, what you have done (courses, projects, internships, thesis), what you want to do afterwards. Key words are enough.`}<textarea id="letter-notes" rows="6">${esc(l.notes)}</textarea></label>
   <p class="live-hint">${have.length ? T`${have.length} of ${LETTER_KEYS.length} study details are filled in under "My details".` : T`None of your study details are filled in yet. The draft will be full of gaps.`} <a href="#details">${T`Fill in my details`}</a></p>
   <p class="g-actions"><button type="button" class="plan-ics plan-apply" data-action="letter-write"${letter.busy ? " disabled" : ""}>${l.text ? T`Write a new draft` : T`Write a draft`}</button>
-  ${letter.busy ? `<span class="live-busy" role="status">${T`Writing…`}</span>` : ""}</p>
+  ${letter.busy === p.id ? `<span class="live-busy" role="status">${T`Writing…`}</span>` : ""}</p>
   ${letter.error ? `<p class="live-err" role="alert">${esc(letter.error)}</p>` : ""}
   ${l.text ? `<label>${T`Draft (you can edit it here; it is kept in this browser)`}<textarea id="letter-text" rows="18">${esc(l.text)}</textarea></label>
   <p class="g-actions"><span class="live-hint" id="letter-count">${T`${words(l.text)} words`}</span>${copyBtn(l.text)}</p>
@@ -469,12 +460,12 @@ ${copySheet(false)}`;
     const p = PROGRAMS.find((x) => x.id === letter.programme);
     if (!p || letter.busy) return;
     const l = letterOf(p.id);
-    if (!ai.key || !ai.model) { letter.error = T`Add your API key and pick a model first.`; return render(); }
+    if (!ready()) { letter.error = T`Add your API key and pick a model first.`; return render(); }
     if (l.text && !confirm(T`Replace the draft you have now? Your edits to it will be lost.`)) return;
     const lang = l.lang || (p.languageKey === "German" ? "de" : "en");
-    letter.busy = true; letter.error = ""; render();
+    letter.busy = p.id; letter.error = ""; render();
     try {
-      const text = await gemini(LETTER_SYSTEM, [{ text: [
+      const text = await ask(LETTER_SYSTEM, [{ text: [
         `Programme: ${p.name} (${p.degree}), ${p.university}, ${p.city}. Taught in: ${p.language}. Fields: ${p.fields.join(", ")}.`,
         motivationLines(p).length ? `The programme's requirement for the letter: ${motivationLines(p).join("; ")}` : "",
         `Applicant's study details:\n${LETTER_KEYS.filter((k) => person[k]).map((k) => `${enLabel(k)}: ${person[k]}`).join("\n") || "(none given)"}`,
@@ -484,14 +475,14 @@ ${copySheet(false)}`;
       if (!text.trim()) throw new Error(T`the answer was empty`);
       l.text = text.trim(); write(LETTER_KEY, letters);
     } catch (e) { letter.error = T`The model did not answer: ${e.message}`; }
-    letter.busy = false; render();
+    letter.busy = false; redraw();
   }
 
   // ---------- auto-fill: the browser extension in extension/ ----------
-  const EXT_FILES = ["manifest.json", "background.js", "core.js", "panel.html", "panel.css", "panel.js", "panel-tr.js"];
+  const EXT_FILES = ["manifest.json", "background.js", "core.js", "llm.js", "panel.html", "panel.css", "panel.js", "panel-tr.js"];
   function autoView() {
     return `
-<p class="apply-lead">${T`A small browser extension fills the fields of a portal page with your details. You see the list first, then you press Fill. It never ticks a box, types a password or uploads a file, and it never presses a button that sends or pays: checking and submitting stay with you.`}</p>
+<p class="apply-lead">${T`A small browser extension fills the fields of a portal page with your details. You see the list first, then you press Fill. It never ticks a box, types a password or uploads a file, and it leaves every button that sends or pays to you: checking and submitting stay with you.`}</p>
 <p class="live-hint">${T`It works in Chrome or Edge on a computer, not on a phone.`}</p>
 <ol class="auto-steps">
   <li>${T`Download the extension and unpack the .zip into a folder.`}<br/><button type="button" class="plan-ics" data-action="ext-zip">${T`Download the extension (.zip)`}</button><span id="ext-err" class="live-err"></span></li>
@@ -504,9 +495,9 @@ ${copySheet(false)}`;
   <li>${T`Check: fields that are already filled are compared with your details, and it shows where the page says something else.`}</li>
   <li>${T`Memory: what you filled on a portal is remembered, so its next form is filled at once, without the model. You can correct any row, and the correction is remembered.`}</li>
   <li>${T`Uploads: next to every file field it names the document that belongs there and whether you ticked it as ready.`}</li>
-  <li>${T`Next page: if you switch it on, it presses "Weiter" or "Next" after filling, when nothing on the page is left empty. A button that sends, pays or confirms is always yours.`}</li>
+  <li>${T`Next page: if you switch it on, it presses "Weiter" or "Next" after filling, when nothing on the page is left empty. It skips every button whose text, label or target hints at sending, paying or confirming; look at the page before you rely on it.`}</li>
 </ul>
-<p class="apply-lead">${T`What leaves your computer: with a model key, the labels of the form fields and the names of your saved details go to Google. The values never do. Without a key the extension uses simple rules only and nothing is sent.`}</p>
+<p class="apply-lead">${T`What leaves your computer: with a model key, the labels of the form fields and the names of your saved details go to the provider of the model (Google or Anthropic). Your saved values never do, and your name, birth date, passport, e-mail, phone and address are blanked out where the page itself shows them. Without a key the extension uses simple rules only and nothing is sent.`}</p>
 <p class="apply-lead">${T`Try everything on the practice portal first: a made-up application form in German, three pages long. Nothing you type there is sent.`} <a href="practice.html" target="_blank" rel="noopener">${T`Open the practice portal`}</a></p>
 ${copySheet(false)}`;
   }
@@ -522,6 +513,17 @@ ${copySheet(false)}`;
     a.href = url; a.download = "master-compass-helper.zip";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /** Render without taking the keyboard away: an answer may arrive while the person is typing somewhere else. */
+  function redraw() {
+    const a = document.activeElement;
+    const sel = a && a !== document.body ? (a.id ? "#" + CSS.escape(a.id) : a.name ? `[name="${CSS.escape(a.name)}"]` : "") : "";
+    let at = null;
+    try { at = sel && typeof a.selectionStart === "number" ? [a.selectionStart, a.selectionEnd] : null; } catch (e) { /* a date field has no caret */ }
+    render();
+    const n = sel && $(sel);
+    if (n) { n.focus(); try { if (at) n.setSelectionRange(at[0], at[1]); } catch (e) { /* ignore */ } }
   }
 
   // ---------- render and events ----------
@@ -548,7 +550,7 @@ ${copySheet(false)}`;
       if (el.value.trim()) person[el.name] = el.value.trim(); else delete person[el.name];
       write(PERSON_KEY, person);
       $(".apply-count").textContent = T`${FIELDS.filter(([k]) => person[k]).length} of ${FIELDS.length} filled in`;
-    } else if (el.id === "ai-key") { ai.key = el.value.trim(); write(AI_KEY, ai); }
+    } else if (el.id === "ai-key") { ai[ai.provider === "claude" ? "ckey" : "key"] = el.value.trim(); write(AI_KEY, ai); }
     else if (el.id === "letter-notes") { letterOf(letter.programme).notes = el.value; write(LETTER_KEY, letters); }
     else if (el.id === "letter-text") {
       letterOf(letter.programme).text = el.value; write(LETTER_KEY, letters);
@@ -567,7 +569,14 @@ ${copySheet(false)}`;
       document.querySelectorAll(".g-prog").forEach((d, i) => { d.open = open[i]; });
       const same = document.querySelector(`.g-check[data-step="${CSS.escape(el.dataset.step)}"]`);
       if (same) same.focus();
-    } else if (el.id === "ai-model") { ai.model = el.value; write(AI_KEY, ai); }
+    } else if (el.id === "ai-model") { ai[ai.provider === "claude" ? "cmodel" : "model"] = el.value; write(AI_KEY, ai); }
+    else if (el.id === "ai-provider") {
+      ai.provider = el.value === "claude" ? "claude" : "gemini";
+      if (ai.provider === "claude" && !ai.cmodel) ai.cmodel = LLM.CLAUDE_DEFAULT;
+      write(AI_KEY, ai); live.models = null;
+      render();
+      const s = $(".live-setup"); if (s) s.open = true;
+    }
     else if (el.id === "live-prog") { live.programme = ai.programme = el.value; live.turns = []; write(AI_KEY, ai); refreshOut(); }
     else if (el.id === "auto") { live.auto = el.checked; }
     else if (el.id === "letter-prog") { letter.programme = el.value; letter.error = ""; render(); }
@@ -611,7 +620,7 @@ ${copySheet(false)}`;
     }
     const action = (t.closest("[data-action]") || { dataset: {} }).dataset.action;
     if (action === "wipe") {
-      if (!confirm(T`Delete all the details you entered on this page? This cannot be undone.`)) return;
+      if (!confirm(T`Delete all the details and letter drafts you entered on this page? Your model key and your ticked steps stay. This cannot be undone.`)) return;
       Object.keys(person).forEach((k) => delete person[k]);
       Object.keys(letters).forEach((k) => delete letters[k]);
       try { localStorage.removeItem(PERSON_KEY); localStorage.removeItem(LETTER_KEY); } catch (err) { /* ignore */ }
@@ -628,10 +637,19 @@ ${copySheet(false)}`;
     } else if (action === "letter-write") { writeLetter();
     } else if (action === "models") {
       try {
-        live.models = await loadModels();
-        if (!live.models.includes(ai.model)) { ai.model = live.models[0] || ""; write(AI_KEY, ai); }
+        const list = await loadModels();
+        if (!list.length) throw new Error(T`this key has no models`);
+        live.models = list;
+        if (!list.includes(cfg().model)) {
+          ai[ai.provider === "claude" ? "cmodel" : "model"] = list.includes(LLM.CLAUDE_DEFAULT) ? LLM.CLAUDE_DEFAULT : list.find((m) => !/tts|image|embedding|aqa/i.test(m)) || list[0];
+          write(AI_KEY, ai);
+        }
         live.error = reader.error = letter.error = "";
-      } catch (err) { live.models = null; live.error = reader.error = letter.error = T`The key was not accepted: ${err.message}`; }
+      } catch (err) {
+        // Shown on the tab in use only; a model that worked before is kept.
+        const msg = T`The models could not be loaded: ${err.message}`;
+        if (view === "details") reader.error = msg; else if (view === "letter") letter.error = msg; else live.error = msg;
+      }
       render();
       const s = $(".live-setup"); if (s) s.open = true;
     } else if (action === "share") {
