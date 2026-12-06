@@ -109,7 +109,16 @@ Two more helpers on `apply.html` use the same model key, each on a button press:
 
 - "Fill this in from my documents" (under "My details") sends photos or PDFs of the applicant's own
   documents to the model and shows the values it read. Nothing is saved until the applicant takes them.
-  This is the only place where the documents themselves go to the model, and the page says so.
+  The documents themselves go to the model here, and the page says so.
+- "Credits" is a table of the applicant's bachelor courses, each with its credits and a subject area. It
+  adds them up the way the programmes count them (accounting counts as business too), shows for every
+  chosen programme the courses behind each subject rule with a copy button, and can write the sums into
+  the profile of the programmes page. The table is typed by hand or read from the transcript by the
+  model (the transcript is sent). It is kept in this browser (`master-compass-ects-v1`).
+- "Document check" takes the files prepared for one programme, lets the model name each file and what
+  it can see is wrong with it, and compares them locally with the programme's document list: found,
+  found with remarks, ticked as ready, missing. The files and, if saved, the applicant's name are sent.
+  Nothing from the check is stored; kinds without remarks can be ticked as ready in the checklist.
 - "Letter" writes a first draft of the letter of motivation for one chosen programme from the programme
   data, the applicant's notes and their study details (never name, birth, passport, address or contact).
 
