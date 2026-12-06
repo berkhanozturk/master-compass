@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Master Compass form helper",
+  "version": "0.3.0",
+  "description": "Fills application forms with the details you saved in Master Compass. You check and submit yourself.",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
+  "host_permissions": ["https://generativelanguage.googleapis.com/*", "https://api.anthropic.com/*"],
+  "action": { "default_title": "Master Compass form helper" },
+  "side_panel": { "default_path": "panel.html" },
+  "background": { "service_worker": "background.js" }
+}
