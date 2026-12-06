@@ -4,15 +4,26 @@
  * 2. Look: on a portal page it lists the form fields (core.js) and decides which detail belongs in which
  *    field: simple rules first, then, if a key is set, a Gemini model. The model gets the labels of the
  *    fields and the NAMES of the saved details, never their values.
- * 3. Fill: it writes the values into the page. It never presses a button, ticks a box, types a password
- *    or uploads a file. Checking and submitting stay with the applicant.
+ * 3. Fill: it writes the values into the page. It never ticks a box, types a password or uploads a file.
+ *    Checking and submitting stay with the applicant.
+ *
+ * Around that:
+ * - Check: fields that already hold a value are compared with the saved details, in the browser.
+ * - Memory: what was filled on a portal is remembered per host, so the next page of the same kind needs
+ *   no model. The applicant can correct a row; the correction is remembered too.
+ * - Uploads: for every file field it names the document that belongs there.
+ * - Next: on request it presses the one button that only leads to the next page (core.js decides which;
+ *   never one that submits or pays).
  */
 (function () {
   "use strict";
 
   const TR = window.MC_EXT_TR || {};
   const st = {
-    person: { values: {}, fields: [] }, ai: { key: "", model: "" }, opts: { auto: false, model: true, follow: true },
+    person: { values: {}, fields: [] }, ai: { key: "", model: "" }, opts: { auto: false, model: true, follow: true, next: false },
+    docs: [],  // the document kinds ticked as ready in Master Compass
+    mem: {},   // host -> { field signature -> { key, part } }
+    nextBtn: null, known: 0,
     lang: /^tr/i.test(navigator.language) ? "tr" : "en",
     page: null, rows: [], pageName: "", next: "", warnings: [], busy: "", error: "", notice: "", models: null,
   };
@@ -26,7 +37,7 @@
   // ---------- the browser side: storage and the page in the active tab ----------
   // window.MC_HOST replaces it in tests.
   const host = window.MC_HOST || {
-    load: () => chrome.storage.local.get(["person", "ai", "opts", "lang"]),
+    load: () => chrome.storage.local.get(["person", "ai", "opts", "lang", "docs", "mem"]),
     save: (o) => chrome.storage.local.set(o),
     async tab() { const [t] = await chrome.tabs.query({ active: true, currentWindow: true }); return t.id; },
     async run(func, args) {
@@ -58,6 +69,7 @@
         fields: document.documentElement.dataset.mcFields || "",
         person: localStorage.getItem("master-compass-person-v1") || "",
         ai: localStorage.getItem("master-compass-ai-v1") || "",
+        basket: localStorage.getItem("master-compass-v1") || "",
         lang: localStorage.getItem("master-compass-lang") || "",
       }));
     } catch (e) { st.error = noAccess(e); return render(); }
@@ -75,7 +87,8 @@
     if (got.lang === "tr" || got.lang === "en") st.lang = got.lang;
     const tookKey = typeof ai.key === "string" && ai.key && typeof ai.model === "string" && ai.model;
     if (tookKey) st.ai = { key: ai.key, model: ai.model };
-    await host.save({ person: st.person, lang: st.lang, ai: st.ai });
+    try { st.docs = (JSON.parse(got.basket || "{}").docs || []).filter((k) => typeof k === "string"); } catch (e) { st.docs = []; }
+    await host.save({ person: st.person, lang: st.lang, ai: st.ai, docs: st.docs });
     st.notice = count()
       ? (tookKey ? T`${count()} details imported, with your model key.` : T`${count()} details imported.`)
       : T`Master Compass has no details yet. Fill in "My details" there first, then import again.`;
@@ -141,34 +154,84 @@
     try {
       await host.inject();
       const page = await host.run(() => window.__mcFill.scan());
-      const plan = new Map(page.fields.map((f) => [f.id, { key: f.guess, part: f.part, note: "" }]));
+      // Memory first (the applicant confirmed it by filling), then the simple rules.
+      const mem = st.mem[page.host] || {};
+      const plan = new Map(page.fields.map((f) => {
+        const m = mem[sig(f)];
+        return [f.id, m ? { key: fieldOf(m.key) ? m.key : "", part: m.part || "", note: "", src: "mem" } : { key: f.guess, part: f.part, note: "", src: "rule" }];
+      }));
+      st.known = page.fields.filter((f) => plan.get(f.id).src === "mem").length;
       st.pageName = ""; st.next = ""; st.warnings = [];
-      if (st.opts.model && st.ai.key && st.ai.model && page.fields.length) {
+      // A page that is known field by field needs no model.
+      if (st.opts.model && st.ai.key && st.ai.model && st.known < page.fields.length) {
         st.busy = T`Asking the model which detail goes where…`; render();
         try {
           const m = await askModel(page);
           st.pageName = m.page; st.next = m.next; st.warnings = m.warnings;
           for (const x of m.map) {
-            if (!plan.has(x.id)) continue; // an id the page does not have
+            if (!plan.has(x.id) || plan.get(x.id).src === "mem") continue; // an id the page does not have, or one the applicant settled
             const key = typeof x.key === "string" && fieldOf(x.key) ? x.key : "";
-            plan.set(x.id, { key, part: /^(day|month|year)$/.test(x.part) ? x.part : "", note: key ? "" : String(x.note || "").slice(0, 200) });
+            plan.set(x.id, { key, part: /^(day|month|year)$/.test(x.part) ? x.part : "", note: key ? "" : String(x.note || "").slice(0, 200), src: "model" });
           }
         } catch (e) { st.error = T`The model did not answer, so only the simple rules were used. (${e.message})`; }
       }
-      // What each value would look like in its field, without writing anything yet.
-      const items = page.fields.filter((f) => plan.get(f.id).key && values()[plan.get(f.id).key])
-        .map((f) => ({ id: f.id, value: values()[plan.get(f.id).key], part: (fieldOf(plan.get(f.id).key) || {}).date ? plan.get(f.id).part : "" }));
-      const dry = new Map((await host.run((list) => window.__mcFill.fill(list, true), [items])).map((d) => [d.id, d]));
       st.page = page;
       st.rows = page.fields.map((f) => {
-        const { key, part, note } = plan.get(f.id), d = dry.get(f.id);
-        const status = !key ? "none" : !values()[key] ? "missing" : !d.ok ? d.why : f.filled ? "filled" : "ready";
-        return { id: f.id, label: f.label || f.group || f.name || f.placeholder || "?", key, part: d ? items.find((i) => i.id === f.id).part : part, note, status, text: d && d.text ? d.text : "", on: status === "ready" };
+        const { key, part, note, src } = plan.get(f.id);
+        return { id: f.id, f, label: f.label || f.group || f.name || f.placeholder || "?", key, part, note, src, status: "none", text: "", now: "", on: false };
       });
+      await weigh(st.rows);
+      st.nextBtn = await host.run(() => window.__mcFill.next(false, false));
       if (st.opts.auto && st.rows.some((r) => r.on)) { st.busy = ""; return fillNow(); }
     } catch (e) { st.page = null; st.rows = []; st.error = noAccess(e); }
     st.busy = ""; render();
   }
+
+  /** What a field is called on this portal: the same field on the same host gets the same signature. */
+  const sig = (f) => [f.kind, f.group, f.label, f.name, f.part].join("|").toLowerCase().slice(0, 300);
+
+  /**
+   * Sets status, text and now for these rows without writing anything: what each value would look like
+   * in its field, and whether a field that is already filled holds the same thing.
+   */
+  async function weigh(rows) {
+    for (const r of rows) r.part = r.key && (fieldOf(r.key) || {}).date ? r.part || r.f.part : "";
+    const items = rows.filter((r) => r.key && values()[r.key]).map((r) => ({ id: r.id, value: values()[r.key], part: r.part }));
+    const dry = new Map((await host.run((list) => window.__mcFill.fill(list, true), [items])).map((d) => [d.id, d]));
+    for (const r of rows) {
+      const d = dry.get(r.id);
+      r.status = !r.key ? "none" : !values()[r.key] ? "missing" : !d.ok ? d.why : r.f.filled ? (d.same ? "same" : "differs") : "ready";
+      r.text = d && d.text ? d.text : ""; r.now = d && d.now ? d.now : "";
+      r.on = r.status === "ready";
+    }
+  }
+
+  /** Keeps what this page taught: rows that were filled, corrected by hand or settled by the model. */
+  function remember() {
+    if (!st.page) return;
+    const mem = st.mem[st.page.host] || (st.mem[st.page.host] = {});
+    for (const r of st.rows) if (r.key || r.src === "model" || r.src === "hand") mem[sig(r.f)] = { key: r.key, part: r.part };
+    const hosts = Object.keys(st.mem);
+    if (hosts.length > 30) delete st.mem[hosts[0]]; // the oldest portal goes
+    host.save({ mem: st.mem });
+  }
+
+  // Which document a file field asks for. The text is the label on the portal, after lower-casing.
+  const DOC_RULES = [
+    ["vpd", /\bvpd\b|vorprüfungsdokumentation/], ["photo", /passfoto|passbild|lichtbild|photo/], ["passport", /reisepass|passport|personalausweis|identity card|\bid\b/],
+    ["school", /abitur|hochschulzugang|schulabschluss|school[- ]leaving|secondary school|\bhzb\b/], ["transcript", /transcript|notenspiegel|leistungsübersicht|fächerübersicht/],
+    ["bachelor", /bachelor|hochschulzeugnis|abschlusszeugnis|diplom|degree|urkunde|immatrikulation|enrol/], ["modules", /modulhandbuch|modulbeschreibung|module|syllab|course description/],
+    ["grading", /notensystem|grading/], ["translation", /übersetzung|translation/], ["german", /deutsch|german|\bdsh\b|testdaf/], ["english", /englisch|english|ielts|toefl/],
+    ["cv", /lebenslauf|\bcv\b|curriculum|résumé|resume/], ["motivation", /motivation|statement|essay/], ["reference", /empfehlung|referenz|gutachten|reference|recommendation/],
+    ["test", /\bgmat\b|\bgre\b/], ["work", /praktik|berufserfahrung|arbeitszeugnis|work experience|internship/],
+  ];
+  const DOC_NAMES = () => ({
+    vpd: T`VPD from uni-assist`, photo: T`Passport photo`, passport: T`Passport copy`, school: T`School-leaving certificate`, transcript: T`Transcript of records`,
+    bachelor: T`Bachelor certificate or proof of enrolment`, modules: T`Module descriptions`, grading: T`Grading scale`, translation: T`Certified translation`,
+    german: T`German certificate`, english: T`English certificate`, cv: T`CV`, motivation: T`Letter of motivation`, reference: T`Letter of recommendation`,
+    test: T`GMAT or GRE result`, work: T`Proof of work experience`,
+  });
+  const docKinds = (label) => DOC_RULES.filter(([, re]) => re.test(String(label).toLowerCase())).map(([k]) => k);
 
   // ---------- 3. fill ----------
   async function fillNow() {
@@ -181,15 +244,30 @@
         const r = st.rows.find((x) => x.id === d.id);
         r.on = false; r.status = d.ok ? "done" : d.why; if (d.text) r.text = d.text;
       }
+      remember();
       const n = done.filter((d) => d.ok).length;
       st.notice = T`${n} fields filled. Read them once on the page: you are the one who submits.`;
+      // Only after something was filled, so a page that comes back with an error is not pressed again.
+      if (st.opts.next && n && st.nextBtn && st.nextBtn.label) {
+        const p = await host.run(() => window.__mcFill.next(true, true));
+        st.notice = p.pressed ? T`${n} fields filled, then "${p.label}" pressed.` : T`${n} fields filled. "${st.nextBtn.label}" was not pressed: something on the page is still empty or changed.`;
+      }
     } catch (e) { st.error = noAccess(e); }
     st.busy = ""; render();
   }
 
+  async function pressNext() {
+    if (st.busy) return;
+    try {
+      const p = await host.run(() => window.__mcFill.next(true, false));
+      st.notice = p.pressed ? T`"${p.label}" pressed.` : T`The button is gone: look again.`;
+    } catch (e) { st.error = noAccess(e); }
+    render();
+  }
+
   // ---------- render ----------
   const STATUS = () => ({
-    ready: "", done: T`filled in`, filled: T`already has a value`, missing: T`not in your details yet`,
+    ready: "", done: T`filled in`, same: T`the page already has this`, differs: T`the page has something else`, missing: T`not in your details yet`,
     option: T`no matching choice: pick it yourself`, long: T`too long for this field`, gone: T`the field is gone: look again`, none: T`no saved detail fits`,
   });
 
@@ -197,23 +275,33 @@
     if (!st.page) return "";
     const s = STATUS();
     const can = st.rows.filter((r) => r.on).length;
-    const order = { ready: 0, done: 0, filled: 1, option: 2, long: 2, gone: 2, missing: 3, none: 4 };
+    const order = { differs: 0, ready: 1, done: 1, same: 2, option: 3, long: 3, gone: 3, missing: 4, none: 5 };
     const rows = [...st.rows].sort((a, b) => order[a.status] - order[b.status]);
+    const differ = st.rows.filter((r) => r.status === "differs").length, match = st.rows.filter((r) => r.status === "same").length;
+    const names = DOC_NAMES();
+    const pick = (r) => `<select data-pick="${esc(r.id)}" aria-label="${esc(T`Detail for this field`)}"><option value="">${T`nothing of mine`}</option>${st.person.fields.map((f) => `<option value="${esc(f.key)}"${f.key === r.key ? " selected" : ""}>${esc(f.label)}</option>`).join("")}</select>`;
     return `
 <section class="page">
   <h2>${esc(st.pageName || st.page.title || st.page.host)}</h2>
   ${st.warnings.length ? `<ul class="warn">${st.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+  ${differ ? `<p class="check bad">${T`${differ} fields on the page differ from your details. Tick one to overwrite it.`}</p>` : match ? `<p class="check">${T`${match} filled fields match your details.`}</p>` : ""}
+  ${st.known ? `<p class="muted">${T`${st.known} fields known from last time on this portal.`}</p>` : ""}
   ${rows.length ? `<ul class="rows">${rows.map((r) => {
-      const tick = r.status === "ready" || r.status === "filled";
+      const tick = r.status === "ready" || r.status === "differs";
       return `<li class="row is-${r.status}"><label>
         ${tick ? `<input type="checkbox" data-row="${esc(r.id)}"${r.on ? " checked" : ""}/>` : `<span class="dot" aria-hidden="true"></span>`}
         <span class="what"><strong>${esc(r.label)}</strong>
-          ${r.key ? `<span class="val">${esc(r.text || show(values()[r.key] || ""))}</span><small>${esc(labelOf(r.key))}${s[r.status] ? " · " + esc(s[r.status]) : ""}</small>`
+          ${r.key ? `<span class="val">${esc(r.text || show(values()[r.key] || ""))}</span><small>${s[r.status] ? esc(s[r.status]) : ""}${r.status === "differs" ? ": " + esc(r.now) : ""}</small>`
                   : `<small>${esc(r.note || s.none)}</small>`}
-        </span></label></li>`;
+        </span></label>${r.status === "done" || r.status === "gone" ? "" : pick(r)}</li>`;
     }).join("")}</ul>` : `<p class="muted">${T`No form fields on this page.`}</p>`}
-  ${st.page.uploads.length ? `<p class="muted"><strong>${T`You upload these yourself:`}</strong> ${st.page.uploads.map((u) => esc(u || "?")).join(" · ")}</p>` : ""}
   ${rows.length ? `<button type="button" class="primary" data-action="fill"${can ? "" : " disabled"}>${T`Fill ${can} fields`}</button>` : ""}
+  ${st.page.uploads.length ? `<h3>${T`You upload these yourself:`}</h3><ul class="ups">${st.page.uploads.map((u) => {
+      const kinds = docKinds(u);
+      return `<li><strong>${esc(u || "?")}</strong>${kinds.length ? kinds.map((k) => `<small class="${st.docs.includes(k) ? "ok" : ""}">${esc(names[k])} · ${st.docs.includes(k) ? T`ready` : T`not ticked as ready in Master Compass`}</small>`).join("") : `<small>${T`not one of the usual documents: read what the page asks for`}</small>`}</li>`;
+    }).join("")}</ul>` : ""}
+  ${st.nextBtn && st.nextBtn.label ? `<p><button type="button" data-action="next">${T`Press "${esc(st.nextBtn.label)}" on the page`}</button></p>`
+    : st.nextBtn && st.nextBtn.why === "stop" ? `<p class="check bad">${T`The button on this page sends or pays. You press it yourself, after reading everything once more.`}</p>` : ""}
   ${st.next ? `<p class="next"><strong>${T`Next:`}</strong> ${esc(st.next)}</p>` : ""}
 </section>`;
   }
@@ -239,14 +327,16 @@ ${rowsHtml()}
   <summary>${T`Options`}</summary>
   <label><input type="checkbox" data-opt="follow"${st.opts.follow ? " checked" : ""}/> ${T`Look again by itself when the page changes`}</label>
   <label><input type="checkbox" data-opt="auto"${st.opts.auto ? " checked" : ""}/> ${T`Fill straight away, without showing me the list first`}</label>
+  <label><input type="checkbox" data-opt="next"${st.opts.next ? " checked" : ""}/> ${T`After filling, press the button that leads to the next page, when nothing on the page is left empty`}</label>
   <label><input type="checkbox" data-opt="model"${st.opts.model ? " checked" : ""}/> ${T`Use the model for fields the simple rules do not recognise`}</label>
   <p class="muted">${T`The model gets the labels of the form fields and the names of your saved details. It never gets the values. Without a key only the simple rules are used: names, birth, passport, address.`}</p>
   <label class="stack">${T`Gemini API key`}<input type="password" id="key" value="${esc(st.ai.key)}" autocomplete="off" /></label>
   <button type="button" data-action="models">${T`Load the models for this key`}</button>
   <label class="stack">${T`Model`}<select id="model">${(st.models || (st.ai.model ? [st.ai.model] : [])).map((m) => `<option${m === st.ai.model ? " selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
+  ${st.page && st.mem[st.page.host] ? `<button type="button" data-action="forget">${T`Forget what was learned on ${esc(st.page.host)}`}</button>` : ""}
   <button type="button" class="danger" data-action="wipe">${T`Delete my details and key from this extension`}</button>
 </details>
-<p class="foot">${T`This helper never presses a button, ticks a box, types a password or uploads a file.`}</p>`;
+<p class="foot">${T`This helper never ticks a box, types a password or uploads a file. It presses a button only when you tell it to, and never one that sends or pays.`}</p>`;
     document.querySelectorAll("details").forEach((d, i) => { if (open[i]) d.open = true; });
   }
 
@@ -258,6 +348,8 @@ ${rowsHtml()}
     if (action === "import") importDetails();
     else if (action === "look") look();
     else if (action === "fill") fillNow();
+    else if (action === "next") pressNext();
+    else if (action === "forget") { delete st.mem[st.page.host]; host.save({ mem: st.mem }); st.known = 0; render(); }
     else if (action === "models") {
       try {
         st.models = await loadModels();
@@ -267,14 +359,22 @@ ${rowsHtml()}
       render();
     } else if (action === "wipe") {
       if (!confirm(T`Delete the details and the key stored in this extension? Master Compass itself keeps its copy.`)) return;
-      st.person = { values: {}, fields: [] }; st.ai = { key: "", model: "" }; st.page = null; st.rows = []; st.models = null;
-      await host.save({ person: st.person, ai: st.ai });
+      st.person = { values: {}, fields: [] }; st.ai = { key: "", model: "" }; st.page = null; st.rows = []; st.models = null; st.docs = []; st.mem = {};
+      await host.save({ person: st.person, ai: st.ai, docs: st.docs, mem: st.mem });
       render();
     }
   });
-  document.addEventListener("change", (e) => {
+  document.addEventListener("change", async (e) => {
     const el = e.target;
-    if (el.dataset.row) {
+    if (el.dataset.pick) {
+      // The applicant says which detail belongs here. It is remembered once the page is filled.
+      const r = st.rows.find((x) => x.id === el.dataset.pick);
+      if (!r) return;
+      r.key = el.value; r.note = ""; r.src = "hand";
+      try { await weigh([r]); } catch (err) { st.error = noAccess(err); }
+      if (!r.key) remember();
+      render();
+    } else if (el.dataset.row) {
       const r = st.rows.find((x) => x.id === el.dataset.row);
       if (r) r.on = el.checked;
       const b = $('[data-action="fill"]'), n = st.rows.filter((x) => x.on).length;
@@ -298,6 +398,8 @@ ${rowsHtml()}
     if (s.person && s.person.values && Array.isArray(s.person.fields)) st.person = s.person;
     if (s.ai && typeof s.ai.key === "string") st.ai = { key: s.ai.key, model: s.ai.model || "" };
     if (s.opts) st.opts = { ...st.opts, ...s.opts };
+    if (Array.isArray(s.docs)) st.docs = s.docs;
+    if (s.mem && typeof s.mem === "object") st.mem = s.mem;
     if (s.lang === "tr" || s.lang === "en") st.lang = s.lang;
     render();
   });

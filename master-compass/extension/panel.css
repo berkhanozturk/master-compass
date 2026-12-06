@@ -49,3 +49,15 @@ button.danger { color: var(--miss); margin-top: 12px; }
 .opts label.stack { display: grid; gap: 4px; color: var(--ink-2); font-size: 12.5px; }
 .opts label.stack input, .opts label.stack select { width: 100%; }
 .foot { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
+h3 { font-size: 13px; margin: 14px 0 4px; }
+.row select { display: block; margin: 0 0 8px 28px; max-width: calc(100% - 28px); min-height: 30px; padding: 0 6px; font-size: 12px; color: var(--ink-2); }
+.is-differs small { color: var(--miss); }
+.is-same small { color: var(--ok); }
+.check { margin: 0 0 8px; font-size: 13px; color: var(--ok); }
+.check.bad { color: var(--miss); }
+.ups { list-style: none; margin: 0 0 10px; padding: 0; font-size: 13px; }
+.ups li { display: grid; gap: 1px; padding: 6px 0; border-top: 1px solid var(--line); }
+.ups strong { font-weight: 500; overflow-wrap: anywhere; }
+.ups small { font-size: 12px; color: var(--ink-2); }
+.ups small.ok { color: var(--ok); }
+.opts button { margin-top: 8px; }

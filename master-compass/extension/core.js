@@ -1,10 +1,12 @@
 /* Runs inside the page the applicant is looking at (injected by the panel, isolated world).
  *
  * scan()  lists the form fields: label, kind, options, filled or empty. Never their values.
- * fill()  writes saved details into fields and reports what happened.
+ * fill()  writes saved details into fields and reports what happened; a dry run also says what each
+ *         field holds now, so the panel can show where the page differs from the saved details.
+ * next()  finds the one button that only leads to the next page and, when asked, presses it.
  *
- * It never touches password fields, checkboxes, file inputs, hidden, disabled or read-only fields,
- * and it never presses a button.
+ * It never touches password fields, checkboxes, file inputs, hidden, disabled or read-only fields.
+ * It never presses a button that submits, pays, confirms or deletes.
  */
 (function () {
   "use strict";
@@ -203,12 +205,16 @@
       const date = ISO.exec(value);
       if (f.kind === "radio") {
         const i = pickOption(f.els.map((el) => labelOf(el) || el.value), value);
-        if (i < 0) return { id, ok: false, why: "option" };
+        const on = f.els.find((el) => el.checked);
+        const now = on ? labelOf(on) || on.value : "";
+        if (i < 0) return { id, ok: false, why: "option", now };
+        if (dry) return { id, ok: true, text: labelOf(f.els[i]) || f.els[i].value, now, same: f.els[i] === on };
         if (!dry) { f.els[i].checked = true; f.els[i].dispatchEvent(new Event("input", { bubbles: true })); f.els[i].dispatchEvent(new Event("change", { bubbles: true })); mark(f.els[i]); }
         return { id, ok: true, text: labelOf(f.els[i]) || f.els[i].value };
       }
       const el = f.el;
       if (!el.isConnected) return { id, ok: false, why: "gone" };
+      const now = f.kind === "select" ? (el.selectedIndex > 0 && el.value ? clean(el.options[el.selectedIndex].text) : "") : el.value.trim();
       let text = value;
       if (date && part) text = part === "day" ? String(+date[3]) : part === "month" ? String(+date[2]) : date[1];
       if (f.kind === "select") {
@@ -222,18 +228,49 @@
           i = pickOption(opts.map((o) => o.text), value);
           if (i < 0) i = pickOption(opts.map((o) => o.value), value);
         }
-        if (i < 0) return { id, ok: false, why: "option" };
+        if (i < 0) return { id, ok: false, why: "option", now };
         if (!dry) { setValue(el, opts[i].value); mark(el); }
-        return { id, ok: true, text: clean(opts[i].text) };
+        return { id, ok: true, text: clean(opts[i].text), now, same: el.selectedIndex === i };
       }
       if (date && !part) text = dateText(value, f, el);
       else if (date && part && f.kind === "text" && part !== "year") text = text.padStart(2, "0");
       const max = el.maxLength > 0 ? el.maxLength : 0;
-      if (max && text.length > max) return { id, ok: false, why: "long", text };
+      if (max && text.length > max) return { id, ok: false, why: "long", text, now };
       if (!dry) { setValue(el, text); mark(el); }
-      return { id, ok: true, text };
+      return { id, ok: true, text, now, same: norm(now) === norm(text) };
     });
   }
 
-  window.__mcFill = { scan, fill };
+  // ---------- the button that leads on ----------
+  // The whole text of the button must be one of these, and nothing in it may hint at sending or paying.
+  const GO = /^((speichern|sichern) (und )?)?(weiter|fortfahren|nachste[rs]?( seite| schritt)?)$|^(save (and )?)?(next|continue)( step| page)?$|^(kaydet ve )?(ileri|devam|devam et|sonraki)$/;
+  const STOP = /absend|abschick|einreich|verbindlich|bezahl|zahlung|zahlen|kostenpflichtig|kaufen|bestell|bestatig|losch|abbrechen|abmeld|submit|send|pay|purchase|buy|order|final|confirm|delete|remove|cancel|log ?out|sign ?out|gonder|ode|satin|onayla|sil|iptal/;
+  /**
+   * Looks for the button that only leads to the next page. press = true clicks it; full = true only
+   * when no field on the page is left empty. Returns { label, pressed, why }.
+   * why: "none" no such button, "stop" the page's button sends or pays, "many" more than one fits, "empty".
+   */
+  function next(press, full) {
+    const all = deepAll(document, "button, input[type=submit], input[type=button], a[role=button]").filter((b) => visible(b) && !b.disabled);
+    const text = (b) => clean(b.innerText || b.value || b.getAttribute("aria-label"));
+    const go = all.filter((b) => GO.test(norm(text(b))) && !STOP.test(norm(text(b))));
+    if (go.length !== 1) return { label: "", pressed: false, why: go.length ? "many" : all.some((b) => STOP.test(norm(text(b))) && (b.type === "submit" || b.tagName === "BUTTON")) ? "stop" : "none" };
+    const label = text(go[0]);
+    if (!press) return { label, pressed: false, why: "" };
+    if (full) {
+      const groups = new Set(), ticked = new Set();
+      const empty = deepAll(document, "input, select, textarea").some((el) => {
+        const type = (el.getAttribute("type") || "text").toLowerCase();
+        if (el.disabled || el.readOnly || !visible(el) || /^(hidden|submit|button|reset|image|file|range|color|search)$/.test(type)) return false;
+        if (type === "radio") { groups.add(el.name); if (el.checked) ticked.add(el.name); return false; }
+        if (type === "checkbox") return el.required && !el.checked;
+        return !el.value.trim();
+      });
+      if (empty || [...groups].some((g) => !ticked.has(g))) return { label, pressed: false, why: "empty" };
+    }
+    go[0].click();
+    return { label, pressed: true, why: "" };
+  }
+
+  window.__mcFill = { scan, fill, next };
 })();

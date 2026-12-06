@@ -403,6 +403,20 @@ details.more[open] > summary::after { content: " ↑"; }
 .auto-steps li { margin: 0 0 10px; overflow-wrap: anywhere; }
 .auto-steps .plan-ics { margin-top: 6px; }
 .live-setup p { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; }
+.reader .file-btn { margin: 0 0 12px; }
+.reader-done { font-size: 13px; color: var(--accent); margin: 0 0 12px; }
+.reader-rows { list-style: none; margin: 0 0 8px; padding: 0; }
+.reader-rows li { border-top: 1px solid var(--line); }
+.reader-rows label { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; margin: 0; padding: 8px 0; min-height: 40px; cursor: pointer; }
+.reader-rows input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+.reader-rows span { display: grid; gap: 1px; min-width: 0; }
+.reader-rows strong { font-size: 14px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.reader-rows small { font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+.letter label { display: block; font-size: 12.5px; color: var(--ink-2); margin: 0 0 12px; }
+.letter select, .letter textarea { margin-top: 4px; min-height: 40px; }
+.letter textarea { display: block; width: 100%; padding: 10px 12px; font: inherit; font-size: 14px; line-height: 1.55; color: var(--ink); background: var(--bg); border: 1px solid var(--line-strong); border-radius: 8px; resize: vertical; }
+.letter .copy-btn { margin-left: 0; }
+.letter .live-busy { margin: 0; }
 .live-setup label { margin-bottom: 10px; }
 .live-setup .plan-ics { margin: 0 0 12px; }
 .live-take { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 14px 0 4px; }
