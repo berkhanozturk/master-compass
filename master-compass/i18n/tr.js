@@ -13,6 +13,9 @@ window.MC_I18N.tr = {
   "Reset": "Sıfırla",
   "Profile cleared.": "Profil temizlendi.",
   "Undo": "Geri al",
+  "Load sample profile": "Örnek profili yükle",
+  "Sample profile loaded: a made-up computer engineering student, also in \"My details\" and \"Credits\" on the application page.": "Örnek profil yüklendi: uydurma bir bilgisayar mühendisliği öğrencisi. Başvuru sayfasındaki \"Bilgilerim\" ve \"Krediler\" de doldu.",
+  "Replace your profile, \"My details\" and the course table of the application page with a made-up sample student? Your chosen programmes and your model key stay. You can undo it right after.": "Profilin, \"Bilgilerim\" ve başvuru sayfasındaki ders tablosu uydurma bir örnek öğrenciyle değiştirilsin mi? Seçtiğin programlar ve model anahtarın kalır. Hemen ardından geri alabilirsin.",
   "See your results ↓": "Sonuçlarını gör ↓",
   "Bachelor's degree": "Lisans",
   "Field of study": "Bölüm",
@@ -634,4 +637,7 @@ window.MC_I18N.tr = {
   "This replaces the subject credits you entered on the programmes page ({0} of them differ). Go on?": "Bu işlem programlar sayfasında girdiğin alan kredilerinin yerine geçer ({0} tanesi farklı). Devam edilsin mi?",
   "Done. The programmes page now checks with these numbers.": "Tamam. Programlar sayfası artık bu sayılarla kontrol ediyor.",
   "{0} documents ticked as ready in your checklist.": "Kontrol listende {0} belge hazır diye işaretlendi.",
+  "A made-up student for trying the guide and the extension on the practice portal: fills in these details, the course table and the profile of the programmes page.": "Rehberi ve eklentiyi deneme portalında denemek için uydurma bir öğrenci: bu bilgileri, ders tablosunu ve programlar sayfasındaki profili doldurur.",
+  "These are the details of a made-up sample student, not yours. Type over them or delete them below.": "Bunlar uydurma bir örnek öğrencinin bilgileri, senin değil. Üzerine yaz ya da aşağıdan sil.",
+  "Replace \"My details\", the course table and the profile of the programmes page with a made-up sample student? Your chosen programmes, letters and model key stay. You can undo it right after.": "\"Bilgilerim\", ders tablosu ve programlar sayfasındaki profil uydurma bir örnek öğrenciyle değiştirilsin mi? Seçtiğin programlar, mektupların ve model anahtarın kalır. Hemen ardından geri alabilirsin.",
 };

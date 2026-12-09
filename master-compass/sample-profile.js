@@ -107,10 +107,14 @@
     profile: PROFILE,
     person: PERSON,
     courses: COURSES,
-    /** True when this browser already holds a profile, details or courses that loading would replace. */
+    /**
+     * True when this browser already holds a profile, details or courses that loading would replace.
+     * With the profile's defaults (index.html) any changed value counts; without them (apply.html) only typed numbers do.
+     */
     hasData(defaults) {
       const prof = parse(raw(PROFILE_KEY)).profile || {};
-      const changed = Object.keys(prof).some((k) => String(prof[k] ?? "") !== String((defaults || {})[k] ?? ""));
+      const typed = (k) => /^(grade|vpdGrade|completedEcts|englishScore|testScore|ects\..+)$/.test(k) && String(prof[k] ?? "") !== "";
+      const changed = Object.keys(prof).some((k) => (defaults ? String(prof[k] ?? "") !== String(defaults[k] ?? "") : typed(k)));
       const person = parse(raw(PERSON_KEY));
       const courses = parse(raw(ECTS_KEY)).courses;
       return changed || Object.keys(person).length > 0 || (Array.isArray(courses) && courses.length > 0);
