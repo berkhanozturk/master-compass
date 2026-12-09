@@ -83,6 +83,9 @@
     return FIELD[key] && FIELD[key][2] === "date" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join(".") : String(v);
   };
   const copyBtn = (text) => `<button type="button" class="copy-btn" data-copy="${esc(text)}">${T`Copy`}</button>`;
+  // The made-up sample student (sample-profile.js); what was there before it was loaded, for Undo.
+  const SAMPLE = window.MC_SAMPLE;
+  let sampleBefore = null;
 
   // ---------- chosen programmes ----------
   let PROGRAMS = [];
@@ -154,6 +157,8 @@
     return `
 <p class="apply-lead">${T`Fill this in once. The guide and the live helper use it so you only copy and paste. It stays in this browser. A few helpers send some of it to the model, each only when you press its button and each says what it sends.`}</p>
 <p class="apply-count">${T`${filled} of ${FIELDS.length} filled in`}</p>
+${SAMPLE ? `<p class="sample-load"><button type="button" class="link-btn" data-action="sample">${T`Load sample profile`}</button> <small>${T`A made-up student for trying the guide and the extension on the practice portal: fills in these details, the course table and the profile of the programmes page.`}</small></p>` : ""}
+${SAMPLE && SAMPLE.isSample(person) ? `<p class="reset-note sample-note" role="status">${T`These are the details of a made-up sample student, not yours. Type over them or delete them below.`}${sampleBefore ? ` <button type="button" class="link-btn" data-action="sample-undo">${T`Undo`}</button>` : ""}</p>` : ""}
 ${readerBlock()}
 <form class="person" autocomplete="on">
   ${GROUPS.map(([title, fields]) => `<fieldset><legend>${esc(title)}</legend>
@@ -888,6 +893,21 @@ ${copySheet(false)}`;
       table.courses = []; delete table.factor;
       try { localStorage.removeItem(PERSON_KEY); localStorage.removeItem(LETTER_KEY); localStorage.removeItem(ECTS_KEY); } catch (err) { /* ignore */ }
       reader.found = null; reader.done = ""; check.result = null; credit.notes = [];
+      sampleBefore = null;
+      render();
+    } else if (action === "sample" || action === "sample-undo") {
+      if (action === "sample") {
+        if (SAMPLE.hasData() && !confirm(T`Replace "My details", the course table and the profile of the programmes page with a made-up sample student? Your chosen programmes, letters and model key stay. You can undo it right after.`)) return;
+        sampleBefore = SAMPLE.load();
+      } else if (sampleBefore) { SAMPLE.restore(sampleBefore); sampleBefore = null; }
+      // Read the three stores again so every tab shows what was just written.
+      const p = read(PERSON_KEY, {}), e = read(ECTS_KEY, {});
+      Object.keys(person).forEach((k) => delete person[k]);
+      Object.assign(person, p);
+      table.courses = (Array.isArray(e.courses) ? e.courses : []).slice(0, MAX_COURSES).map(cleanCourse);
+      if (e.factor) table.factor = e.factor; else delete table.factor;
+      basket = read(BASKET_KEY, {});
+      reader.found = null; reader.done = ""; credit.done = ""; credit.notes = [];
       render();
     } else if (action === "read-take") {
       const take = reader.found.filter((f) => f.on);

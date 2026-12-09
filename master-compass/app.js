@@ -1035,12 +1035,39 @@
       fillForm();
       render();
       document.querySelectorAll(".sec").forEach((d) => (d.open = true));
+      $("#sample-note").hidden = true;
       const note = $("#reset-note");
       note.hidden = false;
       clearTimeout(undoTimer);
       undoTimer = setTimeout(() => (note.hidden = true), 10000);
       $("#undo-reset").onclick = () => {
         state.profile = before;
+        fillForm();
+        render();
+        note.hidden = true;
+      };
+    });
+    // Sample profile (sample-profile.js): a made-up student in the profile, "My details" and the course
+    // table at once, to try the site and the extension. Asks before replacing what is there; Undo puts it back.
+    const SAMPLE = window.MC_SAMPLE;
+    let sampleTimer = null;
+    if (!SAMPLE) $("#load-sample").hidden = true;
+    else $("#load-sample").addEventListener("click", () => {
+      if (SAMPLE.hasData(DEFAULT_PROFILE) && !confirm(T`Replace your profile, "My details" and the course table of the application page with a made-up sample student? Your chosen programmes and your model key stay. You can undo it right after.`)) return;
+      save();
+      const before = SAMPLE.load();
+      const oldProfile = state.profile;
+      state.profile = { ...DEFAULT_PROFILE, ...SAMPLE.profile };
+      fillForm();
+      render();
+      $("#reset-note").hidden = true;
+      const note = $("#sample-note");
+      note.hidden = false;
+      clearTimeout(sampleTimer);
+      sampleTimer = setTimeout(() => (note.hidden = true), 15000);
+      $("#undo-sample").onclick = () => {
+        SAMPLE.restore(before);
+        state.profile = oldProfile;
         fillForm();
         render();
         note.hidden = true;

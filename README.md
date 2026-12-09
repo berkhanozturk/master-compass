@@ -125,6 +125,10 @@ Two more helpers on `apply.html` use the same model key, each on a button press:
 `practice.html` is a made-up three-page application form in German for trying the guide, the live helper
 and the extension without touching a real portal. Nothing typed there is sent.
 
+"Load sample profile" (next to Reset on the programmes page, and under "My details") fills the profile, all of
+"My details" and the course table with a made-up student (`sample-profile.js`), to try all of this without typing.
+It asks before replacing what is there, can be undone right after, and never touches the model key.
+
 ## Languages
 
 The interface is in English and Turkish. The language follows the browser, the EN/TR switch in the header, or

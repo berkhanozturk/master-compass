@@ -39,9 +39,13 @@
     <aside class="profile" aria-labelledby="profile-title">
       <div class="profile-head">
         <h2 id="profile-title">Your profile</h2>
-        <button type="button" class="link-btn" id="reset-profile">Reset</button>
+        <span class="profile-actions">
+          <button type="button" class="link-btn" id="load-sample">Load sample profile</button>
+          <button type="button" class="link-btn" id="reset-profile">Reset</button>
+        </span>
       </div>
       <p class="reset-note" id="reset-note" role="status" hidden>Profile cleared. <button type="button" class="link-btn" id="undo-reset">Undo</button></p>
+      <p class="reset-note sample-note" id="sample-note" role="status" hidden>Sample profile loaded: a made-up computer engineering student, also in "My details" and "Credits" on the application page. <button type="button" class="link-btn" id="undo-sample">Undo</button></p>
       <a class="jump-results" href="#results">See your results ↓</a>
 
       <!-- 1. Degree -->
@@ -305,6 +309,7 @@
   <script src="docs.js"></script>
   <script src="i18n.js"></script>
   <script src="i18n/tr.js"></script>
+  <script src="sample-profile.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
