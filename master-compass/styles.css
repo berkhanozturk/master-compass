@@ -370,8 +370,11 @@ details.more[open] > summary::after { content: " ↑"; }
 /* ---------- apply.html ---------- */
 .apply { display: block; max-width: 760px; padding-top: 16px; padding-bottom: 60px; }
 .apply-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; overflow-x: auto; }
-.apply-tab { padding: 10px 14px; min-height: 40px; font-size: 14px; font-weight: 500; color: var(--ink-2); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
+.apply-tab { padding: 10px 10px; min-height: 40px; font-size: 14px; font-weight: 500; color: var(--ink-2); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
 .apply-tab[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+@media (min-width: 640px) { .apply-tabs { flex-wrap: wrap; overflow-x: visible; } } /* never a cut-off first tab on a wide screen */
+.apply-loading { padding-top: 40px; color: var(--ink-2); font-size: 14px; }
+.courses input[aria-invalid="true"] { border-color: var(--miss); outline-color: var(--miss); }
 .apply-lead { font-size: 14px; color: var(--ink-2); margin: 0 0 12px; max-width: 65ch; }
 .apply-count { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 .person fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px 16px; margin: 0 0 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; }
