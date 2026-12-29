@@ -192,7 +192,7 @@ ${list.map((p) => {
       const done = steps.filter((s) => guide[p.id + ":" + s.id]).length;
       const sent = stageOf(p.id) !== "preparing";
       return `<details class="g-prog"${!sent && done < steps.length && done > 0 ? " open" : ""}>
-  <summary><span class="g-uni">${esc(p.university)}</span><strong>${esc(p.name)}</strong><small>${sent ? T`Submitted` : T`${done} of ${steps.length} steps done`} · ${T`deadline ${fmtDate(appFor(p).deadline)}`}</small></summary>
+  <summary><span class="g-uni">${esc(p.university)}</span><strong>${esc(p.name)}</strong><small>${sent ? ({ admitted: T`Admitted`, waitlist: T`Waiting list`, rejected: T`Rejected` }[stageOf(p.id)] || T`Submitted`) : T`${done} of ${steps.length} steps done`} · ${T`deadline ${fmtDate(appFor(p).deadline)}`}</small></summary>
   ${appFor(p).note ? `<p class="g-note">${esc(appFor(p).note)}</p>` : ""}
   <ol class="g-steps">${steps.map((s) => `<li><label><input type="checkbox" class="g-check" data-step="${esc(p.id + ":" + s.id)}"${guide[p.id + ":" + s.id] ? " checked" : ""}/><strong>${esc(s.title)}</strong></label><div class="g-body">${s.body}</div></li>`).join("")}</ol>
   <p class="g-actions"><a class="plan-ics" href="#live" data-live="${esc(p.id)}">${T`Get help on a screen of this portal`}</a>
