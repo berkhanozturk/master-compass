@@ -807,6 +807,11 @@ ${copySheet(false)}`;
       const c = table.courses[+el.dataset.course];
       if (!c) return;
       Object.assign(c, cleanCourse({ ...c, [el.dataset.f]: el.value }));
+      if (el.dataset.f === "credits") {
+        const bad = el.value.trim() !== "" && !c.credits;
+        el.toggleAttribute("aria-invalid", bad); if (bad) el.setAttribute("aria-invalid", "true");
+        el.title = bad ? T`Credits are a number up to 60, for example 6 or 7.5.` : "";
+      }
       write(ECTS_KEY, table); credit.done = "";
       refreshCredits();
     } else if (el.id === "ects-factor") {
@@ -981,14 +986,14 @@ ${copySheet(false)}`;
   async function loadData() {
     const html = await (await fetch("index.html")).text();
     const files = [...html.matchAll(/<script src="(data\/[^"]+\.js)"><\/script>/g)].map((m) => m[1]);
-    for (const src of files) {
-      await new Promise((resolve, reject) => {
-        const s = document.createElement("script");
-        s.src = src; s.onload = resolve; s.onerror = () => reject(new Error(src));
-        document.head.appendChild(s);
-      });
-    }
+    // All at once: one after the other left the page blank for seconds. async = false keeps the order they run in.
+    await Promise.all(files.map((src) => new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.async = false; s.src = src; s.onload = resolve; s.onerror = () => reject(new Error(src));
+      document.head.appendChild(s);
+    })));
     PROGRAMS = window.PROGRAMS || [];
   }
+  $("#app").innerHTML = `<p class="wrap apply-loading" role="status">${esc(T`Loading the programmes…`)}</p>`;
   loadData().then(render, (e) => { $("#app").innerHTML = `<p class="wrap">${esc(T`The programme data could not be loaded: ${e.message}`)}</p>`; });
 })();

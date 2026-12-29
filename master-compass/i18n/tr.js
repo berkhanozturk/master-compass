@@ -530,6 +530,8 @@ window.MC_I18N.tr = {
   "Select and copy by hand": "Seçip elle kopyala",
   "The key was not accepted: {0}": "Anahtar kabul edilmedi: {0}",
   "The programme data could not be loaded: {0}": "Program verisi yüklenemedi: {0}",
+  "Loading the programmes…": "Programlar yükleniyor…",
+  "Credits are a number up to 60, for example 6 or 7.5.": "Kredi 60'a kadar bir sayı olmalı, örneğin 6 ya da 7,5.",
   "Auto-fill": "Otomatik doldurma",
   "Open the practice portal": "Deneme portalını aç",
   "It works in Chrome or Edge on a computer, not on a phone.": "Bilgisayarda Chrome ya da Edge'de çalışır, telefonda çalışmaz.",
