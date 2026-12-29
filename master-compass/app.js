@@ -889,19 +889,24 @@
     const pending = ev.checks.filter((c) => c.s === "pending");
     if (pending.length) todo.push({ s: "pending", label: T`Add to your profile:`, detail: pending.map((c) => c.label).join(", ") });
     const details = (c) => `${c.full || c.detail}${c.more ? " " + c.more : ""}`;
+    // One line that says where this programme stands, with how much is in the way.
+    const fails = ev.checks.filter((c) => c.s === "fail").length, warns = ev.checks.filter((c) => c.s === "warn").length;
+    const verdict = ev.status === "no" && fails ? T`Not eligible yet · ${fails} missing`
+      : ev.status === "action" && warns ? T`Almost there · ${warns} open`
+      : STATUS[ev.status].tab;
 
     return `
 <article class="card">
   <div class="card-head">
     <div class="card-title">
-      ${showStatus ? `<div class="card-status ${ev.status}">${esc(STATUS[ev.status].label)}</div>` : ""}
+      <div class="chip ${ev.status}"><b aria-hidden="true">${STATUS[ev.status].icon}</b>${esc(verdict)}</div>
       <div class="uni">${esc(p.university)} · ${esc(p.city)}</div>
       <h3>${esc(p.name)}</h3>
       <div class="meta-line">${meta.map(esc).join(" · ")}</div>
     </div>
     <div class="deadline${soon ? " soon" : ""}">
       <div class="decide">
-        <button type="button" class="save-btn" data-id="${esc(p.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? T`Remove from my applications: ${esc(p.name)}` : T`Add to my applications: ${esc(p.name)}`}">${isSaved ? T`✓ Applying` : T`✓ Apply`}</button>
+        <button type="button" class="save-btn${ev.status === "eligible" ? " go" : ""}" data-id="${esc(p.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? T`Remove from my applications: ${esc(p.name)}` : T`Add to my applications: ${esc(p.name)}`}">${isSaved ? T`✓ Applying` : T`+ Apply`}</button>
         <button type="button" class="skip-btn" data-id="${esc(p.id)}" aria-pressed="${isSkipped}" aria-label="${isSkipped ? T`Restore: ${esc(p.name)}` : T`Skip: ${esc(p.name)}`}">${isSkipped ? T`↩ Restore` : T`✕ Skip`}</button>
       </div>
       <span>${a.opens ? T`Application` : T`Deadline`}${a.isEu ? " · " + T`EU/EEA` : ""}</span>
