@@ -73,6 +73,7 @@
   const AUTOCOMPLETE = { "given-name": "givenName", "family-name": "familyName", email: "email", tel: "phone", "street-address": "street", "address-line1": "street", "postal-code": "postalCode", "address-level2": "city", country: "country", "country-name": "country", bday: "birthDate", sex: "gender" };
   // The first rule that matches wins, so the narrow ones come first.
   const RULES = [
+    ["", /matrikel|student (id|number|no\b)|immatrikulation/], // not saved; and "Matrikelnummer an der Hochschule" is not the university
     ["givenName", /first name|given name|vorname|forename/], // before the passport rules: "given names as in the passport"
     ["familyName", /last name|family name|surname|nachname|familienname/],
     ["passportExpiry", /(passport|reisepass|\bpass\b).*(expir|valid|gultig|ablauf)/],
@@ -91,7 +92,16 @@
     ["ects", /\bects\b|credit points|leistungspunkte/],
     ["gpa", /durchschnittsnote|average grade|\bgpa\b|abschlussnote/],
     ["motherTongue", /muttersprache|mother tongue|native language/],
-    // University and degree programme are left to the model: a portal also asks which ones you apply TO.
+    // The earlier degree. A portal also asks which university and programme you apply TO, so inContext()
+    // keeps these five only under a heading that speaks of the studies already done.
+    ["degreeTitle", /bezeichnung des abschlusses|abschlussbezeichnung|art des abschlusses|akademischer grad|degree (title|awarded|obtained|name)|title of (the |your )?degree|name of (the |your )?degree/],
+    ["studyStart", /studienbeginn|beginn des studiums|start of (your )?stud|studies (started|began)|date of enrol/],
+    ["studyEnd", /studienende|ende des studiums|end of (your )?stud|abschlussdatum|datum des abschlusses|graduation date|date of graduation/],
+    ["degreeProgramme", /studiengang|studienfach|degree program|study program|course of study|field of study|\bmajor\b/],
+    ["uniName", /\bhochschule\b|\buniversit(y|at)\b|name of (the |your )?institution/],
+    ["englishScore", /(toefl|ielts|englisch\w*|english).*(score|ergebnis|punktzahl|result)/],
+    ["englishTest", /englisch\w* ?(nachweis|test|zertifikat)|nachweis.*englisch|english (language )?(test|certificate|proficiency)|proof of english/],
+    ["germanTest", /deutsch\w* ?(nachweis|zertifikat)|nachweis.*deutsch|german (language )?(certificate|proficiency)|proof of german/],
   ];
   function guess(f) {
     const ac = (f.autocomplete || "").split(/\s+/).pop();
@@ -106,10 +116,14 @@
   // "Vorname des Vaters" is not the applicant, and the town of a school is not the home town.
   const OTHER_PERSON = /\b(vaters?|mutter|eltern|elternteils?|fathers?|mothers?|parents?|ehepartners?|ehepartnerin|spouse|notfall\w*|emergency|kontaktperson|baba|anne)\b/;
   const PLACE_OF_STUDY = /hochschul|schule|school|universit|abitur|abschluss|degree|institution|arbeitgeber|employer/;
+  const EARLIER_STUDY = /^(uniName|degreeProgramme|degreeTitle|studyStart|studyEnd)$/;
+  const DONE = /vorbildung|bisherig|hochschulabschluss|erststudium|abgeschlossen|studienverlauf|heimathochschule|bachelor|undergraduate|first degree|previous|prior|completed|home universit|education|lisans/;
+  const WANTED = /bewerb|gewunscht|wunsch|angestrebt|zielstudiengang|apply|application for|desired|intended|choice/;
   function inContext(key, f) {
     if (!key) return key;
     const around = norm(f.group), all = norm(f.group + " " + f.label);
     if (OTHER_PERSON.test(all)) return "";
+    if (EARLIER_STUDY.test(key)) return DONE.test(all) && !WANTED.test(all) ? key : ""; // otherwise left to the model
     if (/geburt|birth/.test(around)) return key === "city" ? "birthPlace" : key === "country" ? "birthCountry" : key;
     if (PLACE_OF_STUDY.test(around) && /^(city|country|street|postalCode)$/.test(key)) return ""; // left to the model
     return key;
@@ -151,6 +165,14 @@
       fields.set(id, { kind, el });
       out.push(f);
     }
+    // "Ergebnis" and "Datum" right after the English test, under the same heading, are that test's.
+    out.forEach((f, i) => {
+      const before = out[i - 1];
+      if (f.guess || !before || !/^english(Test|Score)$/.test(before.guess) || before.group !== f.group) return;
+      const t = norm(f.label);
+      if (before.guess === "englishTest" && /^(gesamt)?(ergebnis|score|punktzahl|result|overall)/.test(t)) f.guess = "englishScore";
+      else if (/datum|\bdate\b/.test(t)) f.guess = "englishDate";
+    });
     for (const [name, els] of radios) {
       const id = "f" + ++n;
       const f = {
