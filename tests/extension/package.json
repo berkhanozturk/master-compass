@@ -1,0 +1,12 @@
+{
+  "name": "master-compass-extension-tests",
+  "private": true,
+  "description": "Runs the real extension in a throwaway Chromium against the practice portal.",
+  "scripts": {
+    "setup": "npm install && npx playwright install chromium --no-shell",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}
