@@ -129,6 +129,19 @@ and the extension without touching a real portal. Nothing typed there is sent.
 "My details" and the course table with a made-up student (`sample-profile.js`), to try all of this without typing.
 It asks before replacing what is there, can be undone right after, and never touches the model key.
 
+## Testing the extension (`tests/extension/`)
+
+The real extension, in a throwaway Chromium, against the practice portal: import, look, fill, the fields it must leave alone. The browser gets a fresh profile for every run and cannot reach the internet. No model key is used, so the tests cover what works without one.
+
+```
+cd tests/extension
+set PLAYWRIGHT_BROWSERS_PATH=0
+npm run setup     (once: Playwright and its own Chromium, about 700 MB, all inside this folder)
+npm test
+```
+
+`set MC_SHOW=1` shows the browser window while the tests run. `box.js` says what differs from the packed extension (the click on the icon cannot be automated). Run these by hand; they are not part of the GitHub checks.
+
 ## Languages
 
 The interface is in English and Turkish. The language follows the browser, the EN/TR switch in the header, or
